@@ -4,7 +4,6 @@ import { eq, asc, count } from "drizzle-orm";
 
 const app = new OpenAPIHono();
 
-// Schemas
 const CertificateStatusSchema = z.enum(["active", "inactive"]);
 
 const X509CertificateSchema = z.object({
@@ -43,7 +42,6 @@ const UpdateX509CertificateSchema = CreateX509CertificateSchema.partial().omit({
 	entityId: true,
 });
 
-// Create
 const createCertRoute = createRoute({
 	method: "post",
 	path: "/",
@@ -85,7 +83,6 @@ app.openapi(createCertRoute, async (c) => {
 	return c.json(newCert, 201);
 });
 
-// Get all
 const getAllRoute = createRoute({
 	method: "get",
 	path: "/",
@@ -112,7 +109,6 @@ app.openapi(getAllRoute, async (c) => {
 	return c.json(certificates);
 });
 
-// Get by ID
 const getByIdRoute = createRoute({
 	method: "get",
 	path: "/{id}",
@@ -158,7 +154,6 @@ app.openapi(getByIdRoute, async (c) => {
 	return c.json(certificate);
 });
 
-// Get all by entity ID with pagination
 const PaginatedX509ResponseSchema = z.object({
 	data: z.array(X509CertificateSchema),
 	pagination: z.object({
@@ -208,7 +203,6 @@ app.openapi(getByEntityIdRoute, async (c) => {
 
 	const offset = (page - 1) * limit;
 
-	// Get total count
 	const [totalResult] = await db
 		.select({ count: count() })
 		.from(schema.x509Certificates)
@@ -216,7 +210,6 @@ app.openapi(getByEntityIdRoute, async (c) => {
 
 	const total = totalResult?.count || 0;
 
-	// Get paginated data sorted by expiresAt
 	const certificates = await db
 		.select()
 		.from(schema.x509Certificates)
@@ -236,7 +229,6 @@ app.openapi(getByEntityIdRoute, async (c) => {
 	});
 });
 
-// Update
 const updateRoute = createRoute({
 	method: "put",
 	path: "/{id}",
@@ -297,7 +289,6 @@ app.openapi(updateRoute, async (c) => {
 	return c.json(updatedCert);
 });
 
-// Delete
 const deleteRoute = createRoute({
 	method: "delete",
 	path: "/{id}",

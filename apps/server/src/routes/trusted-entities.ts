@@ -4,7 +4,6 @@ import { eq, and, like } from "drizzle-orm";
 
 const app = new OpenAPIHono();
 
-// Schemas
 const RoleSchema = z.enum(["issuer", "verifier", "holder", "endorser"]);
 const StatusSchema = z.enum(["active", "inactive", "revoked"]);
 
@@ -51,7 +50,6 @@ const CreateTrustedEntitySchema = z.object({
 
 const UpdateTrustedEntitySchema = CreateTrustedEntitySchema.partial();
 
-// Create
 const createEntityRoute = createRoute({
 	method: "post",
 	path: "/",
@@ -93,7 +91,6 @@ app.openapi(createEntityRoute, async (c) => {
 	return c.json(newEntity, 201);
 });
 
-// Get all
 const getAllRoute = createRoute({
 	method: "get",
 	path: "/",
@@ -117,7 +114,6 @@ app.openapi(getAllRoute, async (c) => {
 	return c.json(entities);
 });
 
-// Get by code
 const TrustedEntityByCodeSchema = z.object({
 	name: z.string(),
 	serviceEndpoint: z.string(),
@@ -173,7 +169,6 @@ app.openapi(getByCodeRoute, async (c) => {
 	return c.json(entity);
 });
 
-// Get by ID or search
 const getByIdRoute = createRoute({
 	method: "get",
 	path: "/{id}",
@@ -216,7 +211,6 @@ app.openapi(getByIdRoute, async (c) => {
 	const { id } = c.req.valid("param");
 	const query = c.req.valid("query");
 
-	// Build where conditions
 	const conditions = [eq(schema.trustedEntities.id, id)];
 
 	if (query.name) {
@@ -231,13 +225,11 @@ app.openapi(getByIdRoute, async (c) => {
 		conditions.push(eq(schema.trustedEntities.status, query.status));
 	}
 
-	// Handle roles array search
 	let results = await db
 		.select()
 		.from(schema.trustedEntities)
 		.where(and(...conditions));
 
-	// Filter by roles in memory if specified
 	if (query.roles) {
 		const requestedRoles = query.roles.split(',').map(r => r.trim());
 		results = results.filter(entity =>
@@ -249,11 +241,9 @@ app.openapi(getByIdRoute, async (c) => {
 		return c.json({ error: "Trusted entity not found" }, 404);
 	}
 
-	// Return single entity if only one result, otherwise return array
 	return c.json(results.length === 1 ? results[0] : results);
 });
 
-// Update
 const updateRoute = createRoute({
 	method: "put",
 	path: "/{id}",
@@ -314,7 +304,6 @@ app.openapi(updateRoute, async (c) => {
 	return c.json(updatedEntity);
 });
 
-// Delete
 const deleteRoute = createRoute({
 	method: "delete",
 	path: "/{id}",

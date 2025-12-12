@@ -4,7 +4,6 @@ import { eq, and } from "drizzle-orm";
 
 const app = new OpenAPIHono();
 
-// Schemas
 const DidStatusSchema = z.enum(["active", "inactive"]);
 
 const DidSchema = z.object({
@@ -31,7 +30,6 @@ const CreateDidSchema = z.object({
 
 const UpdateDidSchema = CreateDidSchema.partial().omit({ entityId: true });
 
-// Create
 const createDidRoute = createRoute({
 	method: "post",
 	path: "/",
@@ -70,7 +68,6 @@ app.openapi(createDidRoute, async (c) => {
 	return c.json(newDid, 201);
 });
 
-// Get all
 const getAllRoute = createRoute({
 	method: "get",
 	path: "/",
@@ -94,7 +91,6 @@ app.openapi(getAllRoute, async (c) => {
 	return c.json(dids);
 });
 
-// Get by ID
 const getByIdRoute = createRoute({
 	method: "get",
 	path: "/{id}",
@@ -140,7 +136,6 @@ app.openapi(getByIdRoute, async (c) => {
 	return c.json(did);
 });
 
-// Get all by entity ID with optional filters
 const getByEntityIdRoute = createRoute({
 	method: "get",
 	path: "/entity/{entityId}",
@@ -179,7 +174,6 @@ app.openapi(getByEntityIdRoute, async (c) => {
 	const { entityId } = c.req.valid("param");
 	const query = c.req.valid("query");
 
-	// Build where conditions
 	const conditions = [eq(schema.dids.entityId, entityId)];
 
 	if (query.id) {
@@ -202,7 +196,6 @@ app.openapi(getByEntityIdRoute, async (c) => {
 	return c.json(dids);
 });
 
-// Update
 const updateRoute = createRoute({
 	method: "put",
 	path: "/{id}",
@@ -263,7 +256,6 @@ app.openapi(updateRoute, async (c) => {
 	return c.json(updatedDid);
 });
 
-// Delete
 const deleteRoute = createRoute({
 	method: "delete",
 	path: "/{id}",
