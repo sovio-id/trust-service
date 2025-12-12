@@ -1,11 +1,13 @@
-import { PrismaClient } from "../prisma/generated/client";
+import { drizzle } from "drizzle-orm/libsql";
+import { createClient } from "@libsql/client";
+import * as schema from "./schema";
 
-import { PrismaLibSql } from "@prisma/adapter-libsql";
-
-const adapter = new PrismaLibSql({
-	url: process.env.DATABASE_URL || "",
+const client = createClient({
+	url: process.env.DATABASE_URL || "file:local.db",
 });
 
-const prisma = new PrismaClient({ adapter });
+const db = drizzle(client, { schema });
 
-export default prisma;
+export default db;
+export { schema };
+export { runMigrations } from "./migrate";

@@ -10,22 +10,22 @@
     }
   },
   "scripts": {
-    "db:push": "prisma db push",
-    "db:studio": "prisma studio",
-    "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate dev"
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:push": "drizzle-kit push",
+    "db:studio": "drizzle-kit studio"
   },
   "devDependencies": {
-    "prisma": "^7.0.1",
-    "@trust-service/config": "workspace:*"
+    "@trust-service/config": "workspace:*",
+    "drizzle-kit": "^0.31.8"
   },
   "peerDependencies": {
     "typescript": "^5"
   },
   "dependencies": {
-    "@prisma/client": "catalog:",
-    "@prisma/adapter-libsql": "^7.0.1",
+    "@libsql/client": "^0.15.15",
     "dotenv": "catalog:",
+    "drizzle-orm": "^0.45.0",
     "zod": "^4.1.11"
   }
 }
