@@ -1,1 +1,0 @@
-ALTER TABLE `trusted_entities` ADD `consent_revocation_endpoint` text;

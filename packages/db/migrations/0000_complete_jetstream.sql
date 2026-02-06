@@ -17,7 +17,11 @@ CREATE TABLE `trusted_entities` (
 	`updated_at` integer DEFAULT (unixepoch()) NOT NULL,
 	`code` text NOT NULL,
 	`service_endpoint` text NOT NULL,
-	`status` text DEFAULT 'active' NOT NULL
+	`consent_revocation_endpoint` text,
+	`status` text DEFAULT 'active' NOT NULL,
+	`org_id` text NOT NULL,
+	`ecosystem_id` text NOT NULL,
+	`is_external` integer DEFAULT false NOT NULL
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `trusted_entities_code_unique` ON `trusted_entities` (`code`);--> statement-breakpoint

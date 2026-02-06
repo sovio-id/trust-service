@@ -1,8 +1,19 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import db, { schema } from "@trust-service/db";
-import { eq, asc, count } from "drizzle-orm";
+import { eq, and, asc, count } from "drizzle-orm";
+import { requireEcosystemLead, requireEcosystemMember } from "../auth";
 
 const app = new OpenAPIHono();
+
+const EcosystemIdQuerySchema = z.object({
+	ecosystemId: z
+		.string()
+		.min(1, "Ecosystem ID is required")
+		.openapi({
+			param: { name: "ecosystemId", in: "query" },
+			example: "8daf616f-d795-49bd-b5c1-f6e400c406af",
+		}),
+});
 
 const CertificateStatusSchema = z.enum(["active", "inactive"]);
 
@@ -47,8 +58,9 @@ const createCertRoute = createRoute({
 	path: "/",
 	tags: ["X509 Certificates"],
 	summary: "Create a new X.509 certificate",
-	description: "Register a new X.509 certificate for a trusted entity. The certificate must be in PEM format and have a valid expiration date in the future.",
+	description: "Register a new X.509 certificate for a trusted entity. Requires ecosystem lead role.",
 	request: {
+		query: EcosystemIdQuerySchema,
 		body: {
 			content: {
 				"application/json": {
@@ -71,11 +83,32 @@ const createCertRoute = createRoute({
 		400: {
 			description: "Bad request - Invalid certificate format or validation error",
 		},
+		403: {
+			description: "Forbidden - User is not a lead of the ecosystem",
+		},
 	},
 });
 
+app.use(createCertRoute.getRoutingPath(), requireEcosystemLead);
 app.openapi(createCertRoute, async (c) => {
+	const { ecosystemId } = c.req.valid("query");
 	const body = c.req.valid("json");
+
+	// Verify entity belongs to the ecosystem
+	const [entity] = await db
+		.select()
+		.from(schema.trustedEntities)
+		.where(
+			and(
+				eq(schema.trustedEntities.id, body.entityId),
+				eq(schema.trustedEntities.ecosystemId, ecosystemId)
+			)
+		);
+
+	if (!entity) {
+		return c.json({ error: "Entity not found in this ecosystem" }, 404);
+	}
+
 	const [newCert] = await db
 		.insert(schema.x509Certificates)
 		.values(body)
@@ -88,7 +121,10 @@ const getAllRoute = createRoute({
 	path: "/",
 	tags: ["X509 Certificates"],
 	summary: "Get all X.509 certificates",
-	description: "Retrieve a complete list of all registered X.509 certificates in the system.",
+	description: "Retrieve all X.509 certificates for entities in the specified ecosystem. Requires ecosystem member role.",
+	request: {
+		query: EcosystemIdQuerySchema,
+	},
 	responses: {
 		200: {
 			content: {
@@ -98,14 +134,34 @@ const getAllRoute = createRoute({
 			},
 			description: "List of all X.509 certificates retrieved successfully",
 		},
+		403: {
+			description: "Forbidden - User is not a member of the ecosystem",
+		},
 	},
 });
 
+app.use(getAllRoute.getRoutingPath(), requireEcosystemMember);
 app.openapi(getAllRoute, async (c) => {
+	const { ecosystemId } = c.req.valid("query");
+
 	const certificates = await db
-		.select()
+		.select({
+			id: schema.x509Certificates.id,
+			certificateData: schema.x509Certificates.certificateData,
+			expiresAt: schema.x509Certificates.expiresAt,
+			status: schema.x509Certificates.status,
+			entityId: schema.x509Certificates.entityId,
+			createdAt: schema.x509Certificates.createdAt,
+			updatedAt: schema.x509Certificates.updatedAt,
+		})
 		.from(schema.x509Certificates)
+		.innerJoin(
+			schema.trustedEntities,
+			eq(schema.x509Certificates.entityId, schema.trustedEntities.id)
+		)
+		.where(eq(schema.trustedEntities.ecosystemId, ecosystemId))
 		.orderBy(asc(schema.x509Certificates.expiresAt));
+
 	return c.json(certificates);
 });
 
@@ -114,7 +170,7 @@ const getByIdRoute = createRoute({
 	path: "/{id}",
 	tags: ["X509 Certificates"],
 	summary: "Get X.509 certificate by ID",
-	description: "Retrieve a specific X.509 certificate by its unique identifier.",
+	description: "Retrieve a specific X.509 certificate by its unique identifier. Requires ecosystem member role.",
 	request: {
 		params: z.object({
 			id: z
@@ -125,6 +181,7 @@ const getByIdRoute = createRoute({
 					example: "550e8400-e29b-41d4-a716-446655440000",
 				}),
 		}),
+		query: EcosystemIdQuerySchema,
 	},
 	responses: {
 		200: {
@@ -135,18 +192,41 @@ const getByIdRoute = createRoute({
 			},
 			description: "X.509 certificate found and retrieved successfully",
 		},
+		403: {
+			description: "Forbidden - User is not a member of the ecosystem",
+		},
 		404: {
 			description: "X.509 certificate not found with the specified ID",
 		},
 	},
 });
 
+app.use(getByIdRoute.getRoutingPath(), requireEcosystemMember);
 app.openapi(getByIdRoute, async (c) => {
 	const { id } = c.req.valid("param");
+	const { ecosystemId } = c.req.valid("query");
+
 	const [certificate] = await db
-		.select()
+		.select({
+			id: schema.x509Certificates.id,
+			certificateData: schema.x509Certificates.certificateData,
+			expiresAt: schema.x509Certificates.expiresAt,
+			status: schema.x509Certificates.status,
+			entityId: schema.x509Certificates.entityId,
+			createdAt: schema.x509Certificates.createdAt,
+			updatedAt: schema.x509Certificates.updatedAt,
+		})
 		.from(schema.x509Certificates)
-		.where(eq(schema.x509Certificates.id, id));
+		.innerJoin(
+			schema.trustedEntities,
+			eq(schema.x509Certificates.entityId, schema.trustedEntities.id)
+		)
+		.where(
+			and(
+				eq(schema.x509Certificates.id, id),
+				eq(schema.trustedEntities.ecosystemId, ecosystemId)
+			)
+		);
 
 	if (!certificate) {
 		return c.json({ error: "X509 certificate not found" }, 404);
@@ -169,7 +249,7 @@ const getByEntityIdRoute = createRoute({
 	path: "/entity/{entityId}",
 	tags: ["X509 Certificates"],
 	summary: "Get X.509 certificates by entity ID with pagination",
-	description: "Retrieve all X.509 certificates associated with a specific trusted entity. Supports pagination with page and limit query parameters, and sorted by expiration date.",
+	description: "Retrieve all X.509 certificates associated with a specific trusted entity. Requires ecosystem member role.",
 	request: {
 		params: z.object({
 			entityId: z
@@ -180,7 +260,7 @@ const getByEntityIdRoute = createRoute({
 					example: "550e8400-e29b-41d4-a716-446655440000",
 				}),
 		}),
-		query: z.object({
+		query: EcosystemIdQuerySchema.extend({
 			page: z.coerce.number().int().min(1).optional().default(1).openapi({ example: 1 }),
 			limit: z.coerce.number().int().min(1).max(100).optional().default(10).openapi({ example: 10 }),
 		}),
@@ -194,12 +274,34 @@ const getByEntityIdRoute = createRoute({
 			},
 			description: "Paginated list of X.509 certificates for the entity retrieved successfully",
 		},
+		403: {
+			description: "Forbidden - User is not a member of the ecosystem",
+		},
+		404: {
+			description: "Entity not found in this ecosystem",
+		},
 	},
 });
 
+app.use(getByEntityIdRoute.getRoutingPath(), requireEcosystemMember);
 app.openapi(getByEntityIdRoute, async (c) => {
 	const { entityId } = c.req.valid("param");
-	const { page, limit } = c.req.valid("query");
+	const { ecosystemId, page, limit } = c.req.valid("query");
+
+	// First verify entity belongs to ecosystem
+	const [entity] = await db
+		.select()
+		.from(schema.trustedEntities)
+		.where(
+			and(
+				eq(schema.trustedEntities.id, entityId),
+				eq(schema.trustedEntities.ecosystemId, ecosystemId)
+			)
+		);
+
+	if (!entity) {
+		return c.json({ error: "Entity not found in this ecosystem" }, 404);
+	}
 
 	const offset = (page - 1) * limit;
 
@@ -234,7 +336,7 @@ const updateRoute = createRoute({
 	path: "/{id}",
 	tags: ["X509 Certificates"],
 	summary: "Update an X.509 certificate",
-	description: "Update an existing X.509 certificate by its ID. You can update the certificate data, expiration date, or status.",
+	description: "Update an existing X.509 certificate by its ID. Requires ecosystem lead role.",
 	request: {
 		params: z.object({
 			id: z
@@ -245,6 +347,7 @@ const updateRoute = createRoute({
 					example: "550e8400-e29b-41d4-a716-446655440000",
 				}),
 		}),
+		query: EcosystemIdQuerySchema,
 		body: {
 			content: {
 				"application/json": {
@@ -267,15 +370,42 @@ const updateRoute = createRoute({
 		400: {
 			description: "Bad request - Invalid certificate format or validation error",
 		},
+		403: {
+			description: "Forbidden - User is not a lead of the ecosystem",
+		},
 		404: {
 			description: "X.509 certificate not found with the specified ID",
 		},
 	},
 });
 
+app.use(updateRoute.getRoutingPath(), requireEcosystemLead);
 app.openapi(updateRoute, async (c) => {
 	const { id } = c.req.valid("param");
+	const { ecosystemId } = c.req.valid("query");
 	const body = c.req.valid("json");
+
+	// Verify certificate belongs to an entity in this ecosystem
+	const [existingCert] = await db
+		.select({
+			id: schema.x509Certificates.id,
+			entityId: schema.x509Certificates.entityId,
+		})
+		.from(schema.x509Certificates)
+		.innerJoin(
+			schema.trustedEntities,
+			eq(schema.x509Certificates.entityId, schema.trustedEntities.id)
+		)
+		.where(
+			and(
+				eq(schema.x509Certificates.id, id),
+				eq(schema.trustedEntities.ecosystemId, ecosystemId)
+			)
+		);
+
+	if (!existingCert) {
+		return c.json({ error: "X509 certificate not found" }, 404);
+	}
 
 	const [updatedCert] = await db
 		.update(schema.x509Certificates)
@@ -283,9 +413,6 @@ app.openapi(updateRoute, async (c) => {
 		.where(eq(schema.x509Certificates.id, id))
 		.returning();
 
-	if (!updatedCert) {
-		return c.json({ error: "X509 certificate not found" }, 404);
-	}
 	return c.json(updatedCert);
 });
 
@@ -294,7 +421,7 @@ const deleteRoute = createRoute({
 	path: "/{id}",
 	tags: ["X509 Certificates"],
 	summary: "Delete an X.509 certificate",
-	description: "Permanently delete an X.509 certificate from the system by its ID.",
+	description: "Permanently delete an X.509 certificate from the system by its ID. Requires ecosystem lead role.",
 	request: {
 		params: z.object({
 			id: z
@@ -305,10 +432,14 @@ const deleteRoute = createRoute({
 					example: "550e8400-e29b-41d4-a716-446655440000",
 				}),
 		}),
+		query: EcosystemIdQuerySchema,
 	},
 	responses: {
 		204: {
 			description: "X.509 certificate deleted successfully",
+		},
+		403: {
+			description: "Forbidden - User is not a lead of the ecosystem",
 		},
 		404: {
 			description: "X.509 certificate not found with the specified ID",
@@ -316,16 +447,31 @@ const deleteRoute = createRoute({
 	},
 });
 
+app.use(deleteRoute.getRoutingPath(), requireEcosystemLead);
 app.openapi(deleteRoute, async (c) => {
 	const { id } = c.req.valid("param");
-	const [deleted] = await db
-		.delete(schema.x509Certificates)
-		.where(eq(schema.x509Certificates.id, id))
-		.returning();
+	const { ecosystemId } = c.req.valid("query");
 
-	if (!deleted) {
+	// Verify certificate belongs to an entity in this ecosystem
+	const [existingCert] = await db
+		.select({ id: schema.x509Certificates.id })
+		.from(schema.x509Certificates)
+		.innerJoin(
+			schema.trustedEntities,
+			eq(schema.x509Certificates.entityId, schema.trustedEntities.id)
+		)
+		.where(
+			and(
+				eq(schema.x509Certificates.id, id),
+				eq(schema.trustedEntities.ecosystemId, ecosystemId)
+			)
+		);
+
+	if (!existingCert) {
 		return c.json({ error: "X509 certificate not found" }, 404);
 	}
+
+	await db.delete(schema.x509Certificates).where(eq(schema.x509Certificates.id, id));
 	return c.body(null, 204);
 });
 

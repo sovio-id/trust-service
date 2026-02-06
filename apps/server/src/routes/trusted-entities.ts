@@ -1,8 +1,19 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import db, { schema } from "@trust-service/db";
 import { eq, and, like } from "drizzle-orm";
+import { requireEcosystemLead, requireEcosystemMember } from "../auth";
 
 const app = new OpenAPIHono();
+
+const EcosystemIdQuerySchema = z.object({
+	ecosystemId: z
+		.string()
+		.min(1, "Ecosystem ID is required")
+		.openapi({
+			param: { name: "ecosystemId", in: "query" },
+			example: "8daf616f-d795-49bd-b5c1-f6e400c406af",
+		}),
+});
 
 const RoleSchema = z.enum(["issuer", "verifier", "holder", "endorser"]);
 const StatusSchema = z.enum(["active", "inactive", "revoked"]);
@@ -17,6 +28,9 @@ const TrustedEntitySchema = z.object({
 	serviceEndpoint: z.string(),
 	consentRevocationEndpoint: z.string().nullable(),
 	status: StatusSchema,
+	orgId: z.string(),
+	ecosystemId: z.string(),
+	isExternal: z.boolean(),
 });
 
 const CreateTrustedEntitySchema = z.object({
@@ -46,6 +60,15 @@ const CreateTrustedEntitySchema = z.object({
 		.optional()
 		.openapi({ example: "https://example.com/revoke" }),
 	status: StatusSchema.optional().default("active").openapi({ example: "active" }),
+	orgId: z
+		.string()
+		.min(1, "Organization ID is required")
+		.openapi({ example: "org-123" }),
+	isExternal: z
+		.boolean()
+		.optional()
+		.default(false)
+		.openapi({ example: false }),
 });
 
 const UpdateTrustedEntitySchema = CreateTrustedEntitySchema.partial();
@@ -55,8 +78,9 @@ const createEntityRoute = createRoute({
 	path: "/",
 	tags: ["Trusted Entities"],
 	summary: "Create a new trusted entity",
-	description: "Register a new trusted entity in the system. Trusted entities can have one or more roles such as issuer, verifier, holder, or endorser.",
+	description: "Register a new trusted entity in the system. Requires ecosystem lead role.",
 	request: {
+		query: EcosystemIdQuerySchema,
 		body: {
 			content: {
 				"application/json": {
@@ -79,14 +103,19 @@ const createEntityRoute = createRoute({
 		400: {
 			description: "Bad request - Invalid input data or validation error",
 		},
+		403: {
+			description: "Forbidden - User is not a lead of the ecosystem",
+		},
 	},
 });
 
+app.use(createEntityRoute.getRoutingPath(), requireEcosystemLead);
 app.openapi(createEntityRoute, async (c) => {
+	const { ecosystemId } = c.req.valid("query");
 	const body = c.req.valid("json");
 	const [newEntity] = await db
 		.insert(schema.trustedEntities)
-		.values(body)
+		.values({ ...body, ecosystemId })
 		.returning();
 	return c.json(newEntity, 201);
 });
@@ -96,7 +125,10 @@ const getAllRoute = createRoute({
 	path: "/",
 	tags: ["Trusted Entities"],
 	summary: "Get all trusted entities",
-	description: "Retrieve a complete list of all registered trusted entities in the system.",
+	description: "Retrieve all trusted entities for a specific ecosystem. Requires ecosystem member role.",
+	request: {
+		query: EcosystemIdQuerySchema,
+	},
 	responses: {
 		200: {
 			content: {
@@ -106,11 +138,19 @@ const getAllRoute = createRoute({
 			},
 			description: "List of all trusted entities retrieved successfully",
 		},
+		403: {
+			description: "Forbidden - User is not a member of the ecosystem",
+		},
 	},
 });
 
+app.use(getAllRoute.getRoutingPath(), requireEcosystemMember);
 app.openapi(getAllRoute, async (c) => {
-	const entities = await db.select().from(schema.trustedEntities);
+	const { ecosystemId } = c.req.valid("query");
+	const entities = await db
+		.select()
+		.from(schema.trustedEntities)
+		.where(eq(schema.trustedEntities.ecosystemId, ecosystemId));
 	return c.json(entities);
 });
 
@@ -125,7 +165,7 @@ const getByCodeRoute = createRoute({
 	path: "/code/{code}",
 	tags: ["Trusted Entities"],
 	summary: "Get trusted entity by code",
-	description: "Retrieve a trusted entity by its unique code, returning name, serviceEndpoint, and consentRevocationEndpoint.",
+	description: "Retrieve a trusted entity by its unique code. Requires ecosystem member role.",
 	request: {
 		params: z.object({
 			code: z
@@ -136,6 +176,7 @@ const getByCodeRoute = createRoute({
 					example: "ENT001",
 				}),
 		}),
+		query: EcosystemIdQuerySchema,
 	},
 	responses: {
 		200: {
@@ -146,14 +187,19 @@ const getByCodeRoute = createRoute({
 			},
 			description: "Trusted entity found and retrieved successfully",
 		},
+		403: {
+			description: "Forbidden - User is not a member of the ecosystem",
+		},
 		404: {
 			description: "Trusted entity not found with the specified code",
 		},
 	},
 });
 
+app.use(getByCodeRoute.getRoutingPath(), requireEcosystemMember);
 app.openapi(getByCodeRoute, async (c) => {
 	const { code } = c.req.valid("param");
+	const { ecosystemId } = c.req.valid("query");
 	const [entity] = await db
 		.select({
 			name: schema.trustedEntities.name,
@@ -161,7 +207,12 @@ app.openapi(getByCodeRoute, async (c) => {
 			consentRevocationEndpoint: schema.trustedEntities.consentRevocationEndpoint,
 		})
 		.from(schema.trustedEntities)
-		.where(eq(schema.trustedEntities.code, code));
+		.where(
+			and(
+				eq(schema.trustedEntities.code, code),
+				eq(schema.trustedEntities.ecosystemId, ecosystemId)
+			)
+		);
 
 	if (!entity) {
 		return c.json({ error: "Trusted entity not found" }, 404);
@@ -173,8 +224,8 @@ const getByIdRoute = createRoute({
 	method: "get",
 	path: "/{id}",
 	tags: ["Trusted Entities"],
-	summary: "Get trusted entity by ID or search criteria",
-	description: "Retrieve a specific trusted entity by its unique identifier or search by name, roles, code, or status using query parameters.",
+	summary: "Get trusted entity by ID",
+	description: "Retrieve a specific trusted entity by its unique identifier. Requires ecosystem member role.",
 	request: {
 		params: z.object({
 			id: z
@@ -185,7 +236,7 @@ const getByIdRoute = createRoute({
 					example: "550e8400-e29b-41d4-a716-446655440000",
 				}),
 		}),
-		query: z.object({
+		query: EcosystemIdQuerySchema.extend({
 			name: z.string().optional().openapi({ example: "Example Entity" }),
 			roles: z.string().optional().openapi({ example: "issuer,verifier" }),
 			code: z.string().optional().openapi({ example: "ENT001" }),
@@ -201,28 +252,35 @@ const getByIdRoute = createRoute({
 			},
 			description: "Trusted entity found and retrieved successfully",
 		},
+		403: {
+			description: "Forbidden - User is not a member of the ecosystem",
+		},
 		404: {
 			description: "Trusted entity not found with the specified ID",
 		},
 	},
 });
 
+app.use(getByIdRoute.getRoutingPath(), requireEcosystemMember);
 app.openapi(getByIdRoute, async (c) => {
 	const { id } = c.req.valid("param");
-	const query = c.req.valid("query");
+	const { ecosystemId, name, roles, code, status } = c.req.valid("query");
 
-	const conditions = [eq(schema.trustedEntities.id, id)];
+	const conditions = [
+		eq(schema.trustedEntities.id, id),
+		eq(schema.trustedEntities.ecosystemId, ecosystemId),
+	];
 
-	if (query.name) {
-		conditions.push(like(schema.trustedEntities.name, `%${query.name}%`));
+	if (name) {
+		conditions.push(like(schema.trustedEntities.name, `%${name}%`));
 	}
 
-	if (query.code) {
-		conditions.push(eq(schema.trustedEntities.code, query.code));
+	if (code) {
+		conditions.push(eq(schema.trustedEntities.code, code));
 	}
 
-	if (query.status) {
-		conditions.push(eq(schema.trustedEntities.status, query.status));
+	if (status) {
+		conditions.push(eq(schema.trustedEntities.status, status));
 	}
 
 	let results = await db
@@ -230,8 +288,8 @@ app.openapi(getByIdRoute, async (c) => {
 		.from(schema.trustedEntities)
 		.where(and(...conditions));
 
-	if (query.roles) {
-		const requestedRoles = query.roles.split(',').map(r => r.trim());
+	if (roles) {
+		const requestedRoles = roles.split(',').map(r => r.trim());
 		results = results.filter(entity =>
 			requestedRoles.some(role => (entity.roles as string[]).includes(role))
 		);
@@ -249,7 +307,7 @@ const updateRoute = createRoute({
 	path: "/{id}",
 	tags: ["Trusted Entities"],
 	summary: "Update a trusted entity",
-	description: "Update an existing trusted entity by its ID. You can update the name, roles, code, service endpoint, or status.",
+	description: "Update an existing trusted entity by its ID. Requires ecosystem lead role.",
 	request: {
 		params: z.object({
 			id: z
@@ -260,6 +318,7 @@ const updateRoute = createRoute({
 					example: "550e8400-e29b-41d4-a716-446655440000",
 				}),
 		}),
+		query: EcosystemIdQuerySchema,
 		body: {
 			content: {
 				"application/json": {
@@ -282,20 +341,30 @@ const updateRoute = createRoute({
 		400: {
 			description: "Bad request - Invalid input data or validation error",
 		},
+		403: {
+			description: "Forbidden - User is not a lead of the ecosystem",
+		},
 		404: {
 			description: "Trusted entity not found with the specified ID",
 		},
 	},
 });
 
+app.use(updateRoute.getRoutingPath(), requireEcosystemLead);
 app.openapi(updateRoute, async (c) => {
 	const { id } = c.req.valid("param");
+	const { ecosystemId } = c.req.valid("query");
 	const body = c.req.valid("json");
 
 	const [updatedEntity] = await db
 		.update(schema.trustedEntities)
 		.set({ ...body, updatedAt: new Date() })
-		.where(eq(schema.trustedEntities.id, id))
+		.where(
+			and(
+				eq(schema.trustedEntities.id, id),
+				eq(schema.trustedEntities.ecosystemId, ecosystemId)
+			)
+		)
 		.returning();
 
 	if (!updatedEntity) {
@@ -309,7 +378,7 @@ const deleteRoute = createRoute({
 	path: "/{id}",
 	tags: ["Trusted Entities"],
 	summary: "Delete a trusted entity",
-	description: "Permanently delete a trusted entity from the system by its ID.",
+	description: "Permanently delete a trusted entity from the system by its ID. Requires ecosystem lead role.",
 	request: {
 		params: z.object({
 			id: z
@@ -320,10 +389,14 @@ const deleteRoute = createRoute({
 					example: "550e8400-e29b-41d4-a716-446655440000",
 				}),
 		}),
+		query: EcosystemIdQuerySchema,
 	},
 	responses: {
 		204: {
 			description: "Trusted entity deleted successfully",
+		},
+		403: {
+			description: "Forbidden - User is not a lead of the ecosystem",
 		},
 		404: {
 			description: "Trusted entity not found with the specified ID",
@@ -331,11 +404,18 @@ const deleteRoute = createRoute({
 	},
 });
 
+app.use(deleteRoute.getRoutingPath(), requireEcosystemLead);
 app.openapi(deleteRoute, async (c) => {
 	const { id } = c.req.valid("param");
+	const { ecosystemId } = c.req.valid("query");
 	const [deleted] = await db
 		.delete(schema.trustedEntities)
-		.where(eq(schema.trustedEntities.id, id))
+		.where(
+			and(
+				eq(schema.trustedEntities.id, id),
+				eq(schema.trustedEntities.ecosystemId, ecosystemId)
+			)
+		)
 		.returning();
 
 	if (!deleted) {
