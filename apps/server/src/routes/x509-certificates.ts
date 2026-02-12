@@ -1,6 +1,6 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import db, { schema } from "@trust-service/db";
-import { eq, and, asc, count } from "drizzle-orm";
+import { eq, and, asc, count, inArray } from "drizzle-orm";
 import { requireEcosystemLead, requireEcosystemMember } from "../auth";
 
 const app = new OpenAPIHono();
@@ -473,6 +473,138 @@ app.openapi(deleteRoute, async (c) => {
 
 	await db.delete(schema.x509Certificates).where(eq(schema.x509Certificates.id, id));
 	return c.body(null, 204);
+});
+
+// GET /ecosystems - Fetch certificates by multiple ecosystem IDs
+const getByEcosystemIdsRoute = createRoute({
+	method: "get",
+	path: "/ecosystems",
+	tags: ["X509 Certificates"],
+	summary: "Get X.509 certificates by ecosystem IDs",
+	description: "Retrieve all X.509 certificates for entities across multiple ecosystems. Pass comma-separated ecosystem IDs.",
+	request: {
+		query: z.object({
+			ecosystemIds: z
+				.string()
+				.min(1, "At least one ecosystem ID is required")
+				.openapi({
+					param: { name: "ecosystemIds", in: "query" },
+					example: "8daf616f-d795-49bd-b5c1-f6e400c406af,36b23b03-ecce-4ac6-8360-a40098706442",
+				}),
+		}),
+	},
+	responses: {
+		200: {
+			content: {
+				"application/json": {
+					schema: z.array(X509CertificateSchema),
+				},
+			},
+			description: "List of X.509 certificates across specified ecosystems",
+		},
+		400: {
+			description: "Bad request - ecosystemIds is required",
+		},
+	},
+});
+
+app.openapi(getByEcosystemIdsRoute, async (c) => {
+	const { ecosystemIds } = c.req.valid("query");
+	const ids = ecosystemIds.split(",").map((id) => id.trim());
+
+	const certificates = await db
+		.select({
+			id: schema.x509Certificates.id,
+			certificateData: schema.x509Certificates.certificateData,
+			expiresAt: schema.x509Certificates.expiresAt,
+			status: schema.x509Certificates.status,
+			entityId: schema.x509Certificates.entityId,
+			createdAt: schema.x509Certificates.createdAt,
+			updatedAt: schema.x509Certificates.updatedAt,
+		})
+		.from(schema.x509Certificates)
+		.innerJoin(
+			schema.trustedEntities,
+			eq(schema.x509Certificates.entityId, schema.trustedEntities.id)
+		)
+		.where(inArray(schema.trustedEntities.ecosystemId, ids))
+		.orderBy(asc(schema.x509Certificates.expiresAt));
+
+	return c.json(certificates);
+});
+
+// POST /verify - Verify if an X.509 certificate exists
+const verifyCertRoute = createRoute({
+	method: "post",
+	path: "/verify",
+	tags: ["X509 Certificates"],
+	summary: "Verify an X.509 certificate",
+	description: "Check if an X.509 certificate exists in the specified ecosystems. If ecosystemIds is not provided, checks against all certificates in the system.",
+	request: {
+		body: {
+			content: {
+				"application/json": {
+					schema: z.object({
+						certificateData: z
+							.string()
+							.min(1, "Certificate data is required")
+							.openapi({ example: "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----" }),
+						ecosystemIds: z
+							.array(z.string())
+							.optional()
+							.openapi({ example: ["8daf616f-d795-49bd-b5c1-f6e400c406af"] }),
+					}),
+				},
+			},
+			description: "Certificate data and optional ecosystem IDs to verify against",
+			required: true,
+		},
+	},
+	responses: {
+		200: {
+			content: {
+				"application/json": {
+					schema: z.object({
+						verified: z.boolean(),
+					}),
+				},
+			},
+			description: "Verification result",
+		},
+	},
+});
+
+app.openapi(verifyCertRoute, async (c) => {
+	const { certificateData, ecosystemIds } = c.req.valid("json");
+
+	let certificates;
+
+	if (ecosystemIds && ecosystemIds.length > 0) {
+		// Check within specified ecosystems
+		certificates = await db
+			.select({ id: schema.x509Certificates.id })
+			.from(schema.x509Certificates)
+			.innerJoin(
+				schema.trustedEntities,
+				eq(schema.x509Certificates.entityId, schema.trustedEntities.id)
+			)
+			.where(
+				and(
+					eq(schema.x509Certificates.certificateData, certificateData),
+					inArray(schema.trustedEntities.ecosystemId, ecosystemIds)
+				)
+			)
+			.limit(1);
+	} else {
+		// Check against all certificates
+		certificates = await db
+			.select({ id: schema.x509Certificates.id })
+			.from(schema.x509Certificates)
+			.where(eq(schema.x509Certificates.certificateData, certificateData))
+			.limit(1);
+	}
+
+	return c.json({ verified: certificates.length > 0 });
 });
 
 export default app;

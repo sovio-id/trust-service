@@ -1,0 +1,165 @@
+import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
+import { sqlClient } from "@trust-service/db";
+
+const app = new OpenAPIHono();
+
+const EcosystemSchema = z.object({
+	id: z.string().uuid(),
+	name: z.string(),
+	description: z.string().nullable(),
+	logoUrl: z.string().nullable(),
+	role: z.string().nullable(),
+	status: z.string().nullable(),
+});
+
+const OrganisationSchema = z.object({
+	id: z.string().uuid(),
+	name: z.string(),
+	description: z.string().nullable(),
+	orgSlug: z.string().nullable(),
+	logoUrl: z.string().nullable(),
+	role: z.string().nullable(),
+	ecosystems: z.array(EcosystemSchema),
+});
+
+const UserOrgEcosystemResponseSchema = z.object({
+	user: z.object({
+		id: z.string().uuid(),
+		email: z.string().nullable(),
+		firstName: z.string().nullable(),
+		lastName: z.string().nullable(),
+	}),
+	organisations: z.array(OrganisationSchema),
+});
+
+const getUserOrgsEcosystemsRoute = createRoute({
+	method: "get",
+	path: "/{keycloakUserId}/orgs-ecosystems",
+	tags: ["Users"],
+	summary: "Get user organisations and ecosystems",
+	description:
+		"Retrieve all organisations and ecosystems for a user by their Keycloak user ID. Uses a VIEW over CREDEBL platform tables.",
+	request: {
+		params: z.object({
+			keycloakUserId: z
+				.string()
+				.min(1, "Keycloak User ID is required")
+				.openapi({
+					param: { name: "keycloakUserId", in: "path" },
+					example: "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+				}),
+		}),
+	},
+	responses: {
+		200: {
+			content: {
+				"application/json": {
+					schema: UserOrgEcosystemResponseSchema,
+				},
+			},
+			description: "User organisations and ecosystems retrieved successfully",
+		},
+		404: {
+			description: "User not found with the specified Keycloak User ID",
+		},
+	},
+});
+
+interface ViewRow {
+	keycloak_user_id: string;
+	user_id: string;
+	user_email: string | null;
+	user_first_name: string | null;
+	user_last_name: string | null;
+	org_id: string | null;
+	org_name: string | null;
+	org_description: string | null;
+	org_slug: string | null;
+	org_logo_url: string | null;
+	org_role: string | null;
+	ecosystem_id: string | null;
+	ecosystem_name: string | null;
+	ecosystem_description: string | null;
+	ecosystem_logo_url: string | null;
+	ecosystem_role: string | null;
+	ecosystem_org_status: string | null;
+}
+
+app.openapi(getUserOrgsEcosystemsRoute, async (c) => {
+	const { keycloakUserId } = c.req.valid("param");
+
+	const rows = await sqlClient<ViewRow[]>`
+		SELECT * FROM trust_service.user_org_ecosystem_details
+		WHERE keycloak_user_id = ${keycloakUserId}
+	`;
+
+	if (rows.length === 0) {
+		return c.json({ error: "User not found" }, 404);
+	}
+
+	const first = rows[0];
+	const user = {
+		id: first.user_id,
+		email: first.user_email,
+		firstName: first.user_first_name,
+		lastName: first.user_last_name,
+	};
+
+	const orgsMap = new Map<
+		string,
+		{
+			id: string;
+			name: string;
+			description: string | null;
+			orgSlug: string | null;
+			logoUrl: string | null;
+			role: string | null;
+			ecosystems: Map<string, {
+				id: string;
+				name: string;
+				description: string | null;
+				logoUrl: string | null;
+				role: string | null;
+				status: string | null;
+			}>;
+		}
+	>();
+
+	for (const row of rows) {
+		if (!row.org_id) continue;
+
+		if (!orgsMap.has(row.org_id)) {
+			orgsMap.set(row.org_id, {
+				id: row.org_id,
+				name: row.org_name!,
+				description: row.org_description,
+				orgSlug: row.org_slug,
+				logoUrl: row.org_logo_url,
+				role: row.org_role,
+				ecosystems: new Map(),
+			});
+		}
+
+		const org = orgsMap.get(row.org_id)!;
+
+		if (row.ecosystem_id && !org.ecosystems.has(row.ecosystem_id)) {
+			org.ecosystems.set(row.ecosystem_id, {
+				id: row.ecosystem_id,
+				name: row.ecosystem_name!,
+				description: row.ecosystem_description,
+				logoUrl: row.ecosystem_logo_url,
+				role: row.ecosystem_role,
+				status: row.ecosystem_org_status,
+			});
+		}
+	}
+
+	const organisations = Array.from(orgsMap.values()).map((org) => ({
+		...org,
+		ecosystems: Array.from(org.ecosystems.values()),
+	}));
+
+	return c.json({ user, organisations });
+});
+
+export default app;

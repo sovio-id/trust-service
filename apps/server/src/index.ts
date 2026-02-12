@@ -5,10 +5,11 @@ import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 import { runMigrations } from "@trust-service/db";
 
-import { jwtAuth, requireTrustServiceAccess } from "./auth";
+import { jwtAuth } from "./auth";
 import trustedEntitiesRoutes from "./routes/trusted-entities";
 import didsRoutes from "./routes/dids";
 import x509CertificatesRoutes from "./routes/x509-certificates";
+import usersRoutes from "./routes/users";
 
 await runMigrations();
 
@@ -23,7 +24,7 @@ app.use(
 	}),
 );
 
-app.use("/api/*", jwtAuth, requireTrustServiceAccess);
+app.use("/api/*", jwtAuth);
 
 app.get("/", (c) => {
 	return c.text("Trust Service API - Visit /docs for API documentation");
@@ -32,6 +33,7 @@ app.get("/", (c) => {
 app.route("/api/trusted-entities", trustedEntitiesRoutes);
 app.route("/api/dids", didsRoutes);
 app.route("/api/x509-certificates", x509CertificatesRoutes);
+app.route("/api/users", usersRoutes);
 
 app.doc("/openapi.json", {
 	openapi: "3.0.0",
@@ -54,4 +56,24 @@ app.openAPIRegistry.registerComponent("securitySchemes", "bearerAuth", {
 app.get("/docs", swaggerUI({ url: "/openapi.json" }));
 app.get("/docs/", swaggerUI({ url: "/openapi.json" }));
 
-export default app;
+const BASE_PORT = Number(process.env.PORT) || 3000;
+const MAX_PORT = BASE_PORT + 10;
+
+let port = BASE_PORT;
+while (port <= MAX_PORT) {
+	try {
+		const server = Bun.serve({
+			port,
+			fetch: app.fetch,
+		});
+		console.log(`Server started on http://localhost:${server.port}`);
+		break;
+	} catch (err: unknown) {
+		if (err instanceof Error && "code" in err && err.code === "EADDRINUSE") {
+			console.log(`Port ${port} is busy, trying ${port + 1}...`);
+			port++;
+		} else {
+			throw err;
+		}
+	}
+}

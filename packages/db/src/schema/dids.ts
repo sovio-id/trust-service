@@ -1,24 +1,17 @@
-import { sql } from "drizzle-orm";
-import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
-import { trustedEntities } from "./trusted-entities";
+import { text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { trustedEntities, trustServiceSchema } from "./trusted-entities";
 
 export const didStatusEnum = ["active", "inactive"] as const;
 
-export const dids = sqliteTable("dids", {
-	id: text("id")
-		.primaryKey()
-		.$defaultFn(() => crypto.randomUUID()),
+export const dids = trustServiceSchema.table("dids", {
+	id: uuid("id").primaryKey().defaultRandom(),
 	did: text("did").notNull().unique(),
 	status: text("status", { enum: didStatusEnum }).notNull().default("active"),
-	entityId: text("entity_id")
+	entityId: uuid("entity_id")
 		.notNull()
 		.references(() => trustedEntities.id, { onDelete: "cascade" }),
-	createdAt: integer("created_at", { mode: "timestamp" })
-		.notNull()
-		.default(sql`(unixepoch())`),
-	updatedAt: integer("updated_at", { mode: "timestamp" })
-		.notNull()
-		.default(sql`(unixepoch())`),
+	createdAt: timestamp("created_at").notNull().defaultNow(),
+	updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
 export type Did = typeof dids.$inferSelect;
