@@ -1,5 +1,4 @@
 import { createMiddleware } from "hono/factory";
-import { HTTPException } from "hono/http-exception";
 import type { AuthUser, CredeblRole, EcosystemRole } from "./types";
 
 export const ALLOWED_ROLES: CredeblRole[] = ["platform_admin", "admin"];
@@ -9,9 +8,7 @@ export function requireRoles(allowedRoles: CredeblRole[]) {
 		const user = c.get("user") as AuthUser | undefined;
 
 		if (!user) {
-			throw new HTTPException(401, {
-				message: "Authentication required",
-			});
+			return c.json({ error: "Authentication required" }, 401);
 		}
 
 		const hasRequiredRole = user.roles.some((role) =>
@@ -19,9 +16,10 @@ export function requireRoles(allowedRoles: CredeblRole[]) {
 		);
 
 		if (!hasRequiredRole) {
-			throw new HTTPException(403, {
-				message: `Access denied. Required roles: ${allowedRoles.join(", ")}. Your roles: ${user.roles.join(", ") || "none"}`,
-			});
+			return c.json({
+				error: "Access denied",
+				message: `Required roles: ${allowedRoles.join(", ")}. Your roles: ${user.roles.join(", ") || "none"}`,
+			}, 403);
 		}
 
 		await next();
@@ -91,23 +89,20 @@ export const requireEcosystemLead = createMiddleware(async (c, next) => {
 	const user = c.get("user") as AuthUser | undefined;
 
 	if (!user) {
-		throw new HTTPException(401, {
-			message: "Authentication required",
-		});
+		return c.json({ error: "Authentication required" }, 401);
 	}
 
 	const ecosystemId = c.req.query("ecosystemId");
 
 	if (!ecosystemId) {
-		throw new HTTPException(400, {
-			message: "ecosystemId query parameter is required",
-		});
+		return c.json({ error: "ecosystemId query parameter is required" }, 400);
 	}
 
 	if (!isEcosystemLead(user, ecosystemId)) {
-		throw new HTTPException(403, {
-			message: `Access denied. You must be a lead of ecosystem '${ecosystemId}' to perform this action`,
-		});
+		return c.json({
+			error: "Access denied",
+			message: `You must be a lead of ecosystem '${ecosystemId}' to perform this action`,
+		}, 403);
 	}
 
 	await next();
@@ -121,23 +116,20 @@ export const requireEcosystemMember = createMiddleware(async (c, next) => {
 	const user = c.get("user") as AuthUser | undefined;
 
 	if (!user) {
-		throw new HTTPException(401, {
-			message: "Authentication required",
-		});
+		return c.json({ error: "Authentication required" }, 401);
 	}
 
 	const ecosystemId = c.req.query("ecosystemId");
 
 	if (!ecosystemId) {
-		throw new HTTPException(400, {
-			message: "ecosystemId query parameter is required",
-		});
+		return c.json({ error: "ecosystemId query parameter is required" }, 400);
 	}
 
 	if (!isEcosystemMember(user, ecosystemId)) {
-		throw new HTTPException(403, {
-			message: `Access denied. You must be a member of ecosystem '${ecosystemId}' to perform this action`,
-		});
+		return c.json({
+			error: "Access denied",
+			message: `You must be a member of ecosystem '${ecosystemId}' to perform this action`,
+		}, 403);
 	}
 
 	await next();

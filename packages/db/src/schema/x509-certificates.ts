@@ -15,6 +15,8 @@ export const x509Certificates = trustServiceSchema.table("x509_certificates", {
 		.references(() => trustedEntities.id, { onDelete: "cascade" }),
 	createdAt: timestamp("created_at").notNull().defaultNow(),
 	updatedAt: timestamp("updated_at").notNull().defaultNow(),
+	createdBy: text("created_by").notNull(),
+	updatedBy: text("updated_by").notNull(),
 });
 
 export type X509Certificate = typeof x509Certificates.$inferSelect;

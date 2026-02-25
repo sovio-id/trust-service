@@ -1,5 +1,4 @@
 import { createMiddleware } from "hono/factory";
-import { HTTPException } from "hono/http-exception";
 import * as jose from "jose";
 import type { AuthUser, JwtPayload, CredeblRole } from "./types";
 
@@ -60,16 +59,12 @@ export const jwtAuth = createMiddleware(async (c, next) => {
 	const authHeader = c.req.header("Authorization");
 
 	if (!authHeader) {
-		throw new HTTPException(401, {
-			message: "Authorization header is required",
-		});
+		return c.json({ error: "Authorization header is required" }, 401);
 	}
 
 	const parts = authHeader.split(" ");
 	if (parts.length !== 2 || parts[0] !== "Bearer") {
-		throw new HTTPException(401, {
-			message: "Invalid authorization header format. Expected: Bearer <token>",
-		});
+		return c.json({ error: "Invalid authorization header format. Expected: Bearer <token>" }, 401);
 	}
 
 	const token = parts[1]!;
@@ -78,9 +73,7 @@ export const jwtAuth = createMiddleware(async (c, next) => {
 	const keycloakRealm = process.env.KEYCLOAK_REALM;
 
 	if (!keycloakUrl || !keycloakRealm) {
-		throw new HTTPException(500, {
-			message: "Server configuration error: Keycloak settings not configured",
-		});
+		return c.json({ error: "Server configuration error: Keycloak settings not configured" }, 500);
 	}
 
 	const expectedIssuer = `${keycloakUrl}/realms/${keycloakRealm}`;
@@ -89,9 +82,7 @@ export const jwtAuth = createMiddleware(async (c, next) => {
 		const unverified = jose.decodeJwt(token) as JwtPayload;
 
 		if (unverified.iss !== expectedIssuer) {
-			throw new HTTPException(401, {
-				message: `Invalid token issuer. Expected: ${expectedIssuer}`,
-			});
+			return c.json({ error: `Invalid token issuer. Expected: ${expectedIssuer}` }, 401);
 		}
 
 		const jwks = getJwksKeySet(expectedIssuer);
@@ -118,32 +109,20 @@ export const jwtAuth = createMiddleware(async (c, next) => {
 
 		await next();
 	} catch (error) {
-		if (error instanceof HTTPException) {
-			throw error;
-		}
-
 		if (error instanceof jose.errors.JWTExpired) {
-			throw new HTTPException(401, {
-				message: "Token has expired",
-			});
+			return c.json({ error: "Token has expired" }, 401);
 		}
 
 		if (error instanceof jose.errors.JWTClaimValidationFailed) {
-			throw new HTTPException(401, {
-				message: `Token validation failed: ${error.message}`,
-			});
+			return c.json({ error: `Token validation failed: ${error.message}` }, 401);
 		}
 
 		if (error instanceof jose.errors.JWSSignatureVerificationFailed) {
-			throw new HTTPException(401, {
-				message: "Invalid token signature",
-			});
+			return c.json({ error: "Invalid token signature" }, 401);
 		}
 
 		console.error("JWT verification error:", error);
-		throw new HTTPException(401, {
-			message: "Invalid or malformed token",
-		});
+		return c.json({ error: "Invalid or malformed token" }, 401);
 	}
 });
 

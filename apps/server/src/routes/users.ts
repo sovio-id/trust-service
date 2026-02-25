@@ -154,12 +154,94 @@ app.openapi(getUserOrgsEcosystemsRoute, async (c) => {
 		}
 	}
 
-	const organisations = Array.from(orgsMap.values()).map((org) => ({
-		...org,
-		ecosystems: Array.from(org.ecosystems.values()),
-	}));
+	const organisations = Array.from(orgsMap.values())
+		.filter((org) => org.ecosystems.size > 0)
+		.map((org) => ({
+			...org,
+			ecosystems: Array.from(org.ecosystems.values()),
+		}));
 
 	return c.json({ user, organisations });
+});
+
+// GET /ecosystem/:ecosystemId/orgs - Fetch all organisations by ecosystem ID
+const EcosystemOrgSchema = z.object({
+	id: z.string().uuid(),
+	name: z.string(),
+	description: z.string().nullable(),
+	orgSlug: z.string().nullable(),
+	logoUrl: z.string().nullable(),
+	role: z.string().nullable(),
+});
+
+const getOrgsByEcosystemRoute = createRoute({
+	method: "get",
+	path: "/ecosystem/{ecosystemId}/orgs",
+	tags: ["Users"],
+	summary: "Get organisations by ecosystem ID",
+	description:
+		"Retrieve all organisations that belong to a specific ecosystem from CREDEBL platform tables.",
+	request: {
+		params: z.object({
+			ecosystemId: z
+				.string()
+				.min(1, "Ecosystem ID is required")
+				.openapi({
+					param: { name: "ecosystemId", in: "path" },
+					example: "8daf616f-d795-49bd-b5c1-f6e400c406af",
+				}),
+		}),
+	},
+	responses: {
+		200: {
+			content: {
+				"application/json": {
+					schema: z.array(EcosystemOrgSchema),
+				},
+			},
+			description: "Organisations retrieved successfully",
+		},
+	},
+});
+
+interface EcosystemOrgRow {
+	org_id: string;
+	org_name: string;
+	org_description: string | null;
+	org_slug: string | null;
+	org_logo_url: string | null;
+	ecosystem_role: string | null;
+}
+
+app.openapi(getOrgsByEcosystemRoute, async (c) => {
+	const { ecosystemId } = c.req.valid("param");
+
+	const rows = await sqlClient<EcosystemOrgRow[]>`
+		SELECT
+			o.id AS org_id,
+			o.name AS org_name,
+			o.description AS org_description,
+			o."orgSlug" AS org_slug,
+			o."logoUrl" AS org_logo_url,
+			er.name AS ecosystem_role
+		FROM public.ecosystem_orgs eo
+		JOIN public.organisation o ON o.id = eo."orgId"
+		JOIN public.ecosystem_roles er ON er.id = eo."ecosystemRoleId"
+		WHERE eo."ecosystemId" = ${ecosystemId}
+		  AND eo."deletedAt" IS NULL
+		ORDER BY o.name
+	`;
+
+	const organisations = rows.map((row) => ({
+		id: row.org_id,
+		name: row.org_name,
+		description: row.org_description,
+		orgSlug: row.org_slug,
+		logoUrl: row.org_logo_url,
+		role: row.ecosystem_role,
+	}));
+
+	return c.json(organisations);
 });
 
 export default app;

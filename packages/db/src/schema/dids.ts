@@ -12,6 +12,8 @@ export const dids = trustServiceSchema.table("dids", {
 		.references(() => trustedEntities.id, { onDelete: "cascade" }),
 	createdAt: timestamp("created_at").notNull().defaultNow(),
 	updatedAt: timestamp("updated_at").notNull().defaultNow(),
+	createdBy: text("created_by").notNull(),
+	updatedBy: text("updated_by").notNull(),
 });
 
 export type Did = typeof dids.$inferSelect;

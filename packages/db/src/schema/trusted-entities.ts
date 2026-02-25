@@ -4,7 +4,7 @@ import { pgTable, pgSchema, text, timestamp, boolean, jsonb, uuid } from "drizzl
 export const trustServiceSchema = pgSchema("trust_service");
 
 export const roleEnum = ["issuer", "verifier", "holder", "endorser"] as const;
-export const statusEnum = ["active", "inactive", "revoked"] as const;
+export const statusEnum = ["active", "inactive", "suspended"] as const;
 
 export const trustedEntities = trustServiceSchema.table("trusted_entities", {
 	id: uuid("id").primaryKey().defaultRandom(),
@@ -19,6 +19,8 @@ export const trustedEntities = trustServiceSchema.table("trusted_entities", {
 	orgId: text("org_id").notNull(),
 	ecosystemId: text("ecosystem_id").notNull(),
 	isExternal: boolean("is_external").notNull().default(false),
+	createdBy: text("created_by").notNull(),
+	updatedBy: text("updated_by").notNull(),
 });
 
 export type TrustedEntity = typeof trustedEntities.$inferSelect;
