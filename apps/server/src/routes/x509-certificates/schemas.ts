@@ -1,5 +1,15 @@
 import { z } from "@hono/zod-openapi";
 
+export const EcosystemIdsQuerySchema = z.object({
+	ecosystemIds: z
+		.string()
+		.optional()
+		.openapi({
+			param: { name: "ecosystemIds", in: "query" },
+			example: "8daf616f-d795-49bd-b5c1-f6e400c406af,36b23b03-ecce-4ac6-8360-a40098706442",
+		}),
+});
+
 export const EcosystemIdQuerySchema = z.object({
 	ecosystemId: z
 		.string()

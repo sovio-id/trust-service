@@ -180,7 +180,25 @@ export async function deleteHandler(c: any) {
 
 export async function getByEcosystemIdsHandler(c: any) {
 	const { ecosystemIds } = c.req.valid("query");
-	const ids = ecosystemIds.split(",").map((id: string) => id.trim());
+	const user = (c as any).get("user") as AuthUser;
+
+	let ids: string[];
+
+	if (ecosystemIds) {
+		ids = ecosystemIds.split(",").map((id: string) => id.trim()).filter(Boolean);
+	} else {
+		ids = Object.values(user.ecosystemAccess).flatMap((orgAccess) => [
+			...orgAccess.ecosystem_role.lead,
+			...orgAccess.ecosystem_role.member,
+		]);
+	}
+
+	if (ids.length === 0) {
+		return c.json(
+			{ error: "No ecosystem IDs provided and none found in token. Pass ecosystemIds as a query parameter." },
+			400
+		);
+	}
 
 	const certificates = await db
 		.select({

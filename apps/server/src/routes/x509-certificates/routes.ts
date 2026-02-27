@@ -2,6 +2,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 import {
 	AddX509CertificateSchema,
 	EcosystemIdQuerySchema,
+	EcosystemIdsQuerySchema,
 	PaginatedX509ResponseSchema,
 	UpdateX509CertificateSchema,
 	VerifyCertificateSchema,
@@ -159,24 +160,17 @@ export const getByEcosystemIdsRoute = createRoute({
 	path: "/ecosystems",
 	tags: ["X509 Certificates"],
 	summary: "Get X.509 certificates by ecosystem IDs",
-	description: "Retrieve all X.509 certificates for entities across multiple ecosystems. Pass comma-separated ecosystem IDs.",
+	description: "Retrieve X.509 certificates for one or more ecosystems. Pass a single or comma-separated list of ecosystem IDs. If omitted, ecosystem IDs are derived from the token's ecosystem_access claim.",
 	request: {
-		query: z.object({
-			ecosystemIds: z
-				.string()
-				.min(1, "At least one ecosystem ID is required")
-				.openapi({
-					param: { name: "ecosystemIds", in: "query" },
-					example: "8daf616f-d795-49bd-b5c1-f6e400c406af,36b23b03-ecce-4ac6-8360-a40098706442",
-				}),
-		}),
+		query: EcosystemIdsQuerySchema,
 	},
 	responses: {
 		200: {
 			content: { "application/json": { schema: z.array(X509CertificateSchema) } },
-			description: "List of X.509 certificates across specified ecosystems",
+			description: "List of X.509 certificates for the specified ecosystems",
 		},
-		400: { description: "Bad request - ecosystemIds is required" },
+		400: { description: "Bad request - no ecosystem IDs provided and none found in token" },
+		401: { description: "Unauthorized - invalid or missing token" },
 	},
 });
 
