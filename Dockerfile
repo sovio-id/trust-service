@@ -9,7 +9,7 @@ COPY packages/config/package.json packages/config/
 COPY packages/db/package.json packages/db/
 COPY apps/server/package.json apps/server/
 
-RUN bun install --frozen-lockfile
+RUN bun install
 
 # Copy workspace package sources after installing deps
 COPY packages/ packages/
