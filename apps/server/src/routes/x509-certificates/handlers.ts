@@ -9,7 +9,16 @@ export async function addCertHandler(c: any) {
 
 	let expiresAt: Date;
 	try {
-		const cert = new X509Certificate(body.certificateData);
+		console.log("Parsing certificate data to extract expiration date...", body.certificateData);
+		const base64 = body.certificateData;
+
+		const pem = `-----BEGIN CERTIFICATE-----
+${base64.match(/.{1,64}/g)?.join("\n")}
+-----END CERTIFICATE-----`;
+
+		const cert = new X509Certificate(pem);
+
+		// const cert = new X509Certificate(body.certificateData);
 		expiresAt = new Date(cert.validTo);
 	} catch {
 		return c.json({ error: "Invalid X.509 certificate. Unable to decode the provided PEM data." }, 400);

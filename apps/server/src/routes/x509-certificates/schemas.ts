@@ -47,10 +47,10 @@ export const AddX509CertificateSchema = z.object({
 	certificateData: z
 		.string()
 		.min(1, "Certificate data is required")
-		.regex(
-			/^-----BEGIN CERTIFICATE-----[\s\S]*-----END CERTIFICATE-----$/,
-			"Invalid certificate format. Must be a valid PEM-encoded X.509 certificate"
-		)
+		// .regex(
+		// 	/^-----BEGIN CERTIFICATE-----[\s\S]*-----END CERTIFICATE-----$/,
+		// 	"Invalid certificate format. Must be a valid PEM-encoded X.509 certificate"
+		// )
 		.openapi({ example: "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----" }),
 	status: CertificateStatusSchema.optional().default("active").openapi({ example: "active" }),
 	entityId: z
