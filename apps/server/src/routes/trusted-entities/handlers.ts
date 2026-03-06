@@ -1,4 +1,4 @@
-import db, { schema } from "@trust-service/db";
+import db, { schema, sqlClient } from "@trust-service/db";
 import { eq, and, like } from "drizzle-orm";
 import type { AuthUser } from "../../auth/types";
 
@@ -6,6 +6,22 @@ export async function addEntityHandler(c: any) {
 	const { ecosystemId } = c.req.valid("query");
 	const body = c.req.valid("json");
 	const user = (c as any).get("user") as AuthUser;
+
+	if (body.orgId) {
+		const rows = await sqlClient<{ org_id: string }[]>`
+			SELECT org_id FROM trust_service.user_org_ecosystem_details
+			WHERE org_id = ${body.orgId}
+			  AND ecosystem_id = ${ecosystemId}
+			LIMIT 1
+		`;
+
+		if (rows.length === 0) {
+			return c.json(
+				{ error: `Organization '${body.orgId}' not found in ecosystem '${ecosystemId}'` },
+				404
+			);
+		}
+	}
 
 	const [newEntity] = await db
 		.insert(schema.trustedEntities)

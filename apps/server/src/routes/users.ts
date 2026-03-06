@@ -1,5 +1,6 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { sqlClient } from "@trust-service/db";
+import type { AuthUser } from "../auth/types";
 
 const app = new OpenAPIHono();
 
@@ -34,22 +35,11 @@ const UserOrgEcosystemResponseSchema = z.object({
 
 const getUserOrgsEcosystemsRoute = createRoute({
 	method: "get",
-	path: "/{keycloakUserId}/orgs-ecosystems",
+	path: "/orgs-ecosystems",
 	tags: ["Users"],
-	summary: "Get user organisations and ecosystems",
+	summary: "Get my organisations and ecosystems",
 	description:
-		"Retrieve all organisations and ecosystems for a user by their Keycloak user ID. Uses a VIEW over CREDEBL platform tables.",
-	request: {
-		params: z.object({
-			keycloakUserId: z
-				.string()
-				.min(1, "Keycloak User ID is required")
-				.openapi({
-					param: { name: "keycloakUserId", in: "path" },
-					example: "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-				}),
-		}),
-	},
+		"Retrieve all organisations and ecosystems for the authenticated user. Uses a VIEW over CREDEBL platform tables.",
 	responses: {
 		200: {
 			content: {
@@ -60,7 +50,7 @@ const getUserOrgsEcosystemsRoute = createRoute({
 			description: "User organisations and ecosystems retrieved successfully",
 		},
 		404: {
-			description: "User not found with the specified Keycloak User ID",
+			description: "User not found",
 		},
 	},
 });
@@ -86,7 +76,8 @@ interface ViewRow {
 }
 
 app.openapi(getUserOrgsEcosystemsRoute, async (c) => {
-	const { keycloakUserId } = c.req.valid("param");
+	const tokenUser = (c as any).get("user") as AuthUser;
+	const keycloakUserId = tokenUser.id;
 
 	const rows = await sqlClient<ViewRow[]>`
 		SELECT * FROM trust_service.user_org_ecosystem_details

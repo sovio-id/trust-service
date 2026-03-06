@@ -65,8 +65,9 @@ export const AddTrustedEntitySchema = z.object({
 	status: StatusSchema.optional().default("active").openapi({ example: "active" }),
 	orgId: z
 		.string()
-		.min(1, "Organization ID is required")
-		.openapi({ example: "org-123" }),
+		.uuid("Organization ID must be a valid UUID")
+		.optional()
+		.openapi({ example: "550e8400-e29b-41d4-a716-446655440000" }),
 	isExternal: z
 		.boolean()
 		.optional()
