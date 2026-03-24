@@ -20,6 +20,16 @@ export const EcosystemIdQuerySchema = z.object({
 		}),
 });
 
+export const OrgIdParamSchema = z.object({
+	orgId: z
+		.string()
+		.uuid("Organization ID must be a valid UUID")
+		.openapi({
+			param: { name: "orgId", in: "path" },
+			example: "550e8400-e29b-41d4-a716-446655440000",
+		}),
+});
+
 export const CertificateStatusSchema = z.enum(["active", "inactive"]);
 
 export const X509CertificateSchema = z.object({

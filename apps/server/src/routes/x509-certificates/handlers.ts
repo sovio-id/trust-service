@@ -1,5 +1,5 @@
 import { X509Certificate } from "node:crypto";
-import db, { schema } from "@trust-service/db";
+import db, { schema, sqlClient } from "@trust-service/db";
 import { eq, and, asc, count, inArray } from "drizzle-orm";
 import type { AuthUser } from "../../auth/types";
 
@@ -223,6 +223,42 @@ export async function getByEcosystemIdsHandler(c: any) {
 		.from(schema.x509Certificates)
 		.innerJoin(schema.trustedEntities, eq(schema.x509Certificates.entityId, schema.trustedEntities.id))
 		.where(inArray(schema.trustedEntities.ecosystemId, ids))
+		.orderBy(asc(schema.x509Certificates.expiresAt));
+
+	return c.json(certificates);
+}
+
+export async function getByOrgIdHandler(c: any) {
+	const { orgId } = c.req.valid("param");
+
+	// Fetch all ecosystem IDs associated with this org
+	const ecosystemRows = await sqlClient<{ ecosystem_id: string }[]>`
+		SELECT DISTINCT ecosystem_id
+		FROM trust_service.user_org_ecosystem_details
+		WHERE org_id = ${orgId}
+		  AND ecosystem_id IS NOT NULL
+	`;
+
+	if (ecosystemRows.length === 0) {
+		return c.json({ error: `No ecosystems found for organization '${orgId}'` }, 404);
+	}
+
+	const ecosystemIds = ecosystemRows.map((r) => r.ecosystem_id);
+
+	const certificates = await db
+		.select({
+			id: schema.x509Certificates.id,
+			certificateData: schema.x509Certificates.certificateData,
+			status: schema.x509Certificates.status,
+			entityId: schema.x509Certificates.entityId,
+			createdAt: schema.x509Certificates.createdAt,
+			updatedAt: schema.x509Certificates.updatedAt,
+			createdBy: schema.x509Certificates.createdBy,
+			updatedBy: schema.x509Certificates.updatedBy,
+		})
+		.from(schema.x509Certificates)
+		.innerJoin(schema.trustedEntities, eq(schema.x509Certificates.entityId, schema.trustedEntities.id))
+		.where(inArray(schema.trustedEntities.ecosystemId, ecosystemIds))
 		.orderBy(asc(schema.x509Certificates.expiresAt));
 
 	return c.json(certificates);

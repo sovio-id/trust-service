@@ -3,6 +3,7 @@ import {
 	AddX509CertificateSchema,
 	EcosystemIdQuerySchema,
 	EcosystemIdsQuerySchema,
+	OrgIdParamSchema,
 	PaginatedX509ResponseSchema,
 	UpdateX509CertificateSchema,
 	VerifyCertificateSchema,
@@ -171,6 +172,26 @@ export const getByEcosystemIdsRoute = createRoute({
 		},
 		400: { description: "Bad request - no ecosystem IDs provided and none found in token" },
 		401: { description: "Unauthorized - invalid or missing token" },
+	},
+});
+
+export const getByOrgIdRoute = createRoute({
+	method: "get",
+	path: "/org/{orgId}",
+	tags: ["X509 Certificates"],
+	summary: "Get X.509 certificates by organization ID",
+	description: "Retrieve all X.509 certificates across all ecosystems for a given organization. Accepts user and client-credentials tokens only.",
+	request: {
+		params: OrgIdParamSchema,
+	},
+	responses: {
+		200: {
+			content: { "application/json": { schema: z.array(X509CertificateSchema) } },
+			description: "List of X.509 certificates for the organization",
+		},
+		401: { description: "Unauthorized - trust-service token or invalid token" },
+		403: { description: "Forbidden - token not authorized for this organization" },
+		404: { description: "No ecosystems found for the organization" },
 	},
 });
 

@@ -45,6 +45,7 @@ export interface JwtPayload {
 	email?: string;
 	name?: string;
 	preferred_username?: string;
+	client_id?: string;
 	resource_access?: ResourceAccess;
 	realm_access?: {
 		roles: string[];
