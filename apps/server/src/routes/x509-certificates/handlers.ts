@@ -1,7 +1,8 @@
 import { X509Certificate } from "node:crypto";
-import db, { schema } from "@trust-service/db";
+import db, { schema, sqlClient } from "@trust-service/db";
 import { eq, and, asc, count, inArray } from "drizzle-orm";
 import type { AuthUser } from "../../auth/types";
+import { TOKEN_TYPE, detectTokenType } from "../../auth/org-access";
 
 export async function addCertHandler(c: any) {
 	const { ecosystemId } = c.req.valid("query");
@@ -226,6 +227,116 @@ export async function getByEcosystemIdsHandler(c: any) {
 		.orderBy(asc(schema.x509Certificates.expiresAt));
 
 	return c.json(certificates);
+}
+
+export async function getByOrgIdHandler(c: any) {
+	const { orgId } = c.req.valid("param");
+
+	// Fetch all ecosystem IDs associated with this org
+	const ecosystemRows = await sqlClient<{ ecosystem_id: string }[]>`
+		SELECT DISTINCT ecosystem_id
+		FROM trust_service.user_org_ecosystem_details
+		WHERE org_id = ${orgId}
+		  AND ecosystem_id IS NOT NULL
+	`;
+
+	if (ecosystemRows.length === 0) {
+		return c.json({ error: `No ecosystems found for organization '${orgId}'` }, 404);
+	}
+
+	const ecosystemIds = ecosystemRows.map((r) => r.ecosystem_id);
+
+	const certificates = await db
+		.select({
+			id: schema.x509Certificates.id,
+			certificateData: schema.x509Certificates.certificateData,
+			status: schema.x509Certificates.status,
+			entityId: schema.x509Certificates.entityId,
+			createdAt: schema.x509Certificates.createdAt,
+			updatedAt: schema.x509Certificates.updatedAt,
+			createdBy: schema.x509Certificates.createdBy,
+			updatedBy: schema.x509Certificates.updatedBy,
+		})
+		.from(schema.x509Certificates)
+		.innerJoin(schema.trustedEntities, eq(schema.x509Certificates.entityId, schema.trustedEntities.id))
+		.where(inArray(schema.trustedEntities.ecosystemId, ecosystemIds))
+		.orderBy(asc(schema.x509Certificates.expiresAt));
+
+	return c.json(certificates);
+}
+
+async function getEcosystemIdsByOrgId(orgId: string): Promise<string[]> {
+	const rows = await sqlClient<{ ecosystem_id: string }[]>`
+		SELECT DISTINCT ecosystem_id
+		FROM trust_service.user_org_ecosystem_details
+		WHERE org_id = ${orgId}
+		  AND ecosystem_id IS NOT NULL
+	`;
+	return rows.map((r) => r.ecosystem_id);
+}
+
+async function matchLeafCertInEcosystems(leafCert: string, ecosystemIds: string[]): Promise<boolean> {
+	const results = await db
+		.select({ id: schema.x509Certificates.id })
+		.from(schema.x509Certificates)
+		.innerJoin(schema.trustedEntities, eq(schema.x509Certificates.entityId, schema.trustedEntities.id))
+		.where(
+			and(
+				eq(schema.x509Certificates.certificateData, leafCert),
+				inArray(schema.trustedEntities.ecosystemId, ecosystemIds)
+			)
+		)
+		.limit(1);
+	return results.length > 0;
+}
+
+export async function matchCertsHandler(c: any) {
+	const user = (c as any).get("user") as AuthUser;
+	const { x509, tenantId } = c.req.valid("json");
+	const leafCert = x509[0];
+
+	const tokenType = detectTokenType(user);
+	console.log("Detected token type:", tokenType);
+
+	if (tokenType === TOKEN_TYPE.USER) {
+		return c.json({ error: "User tokens are not permitted for this endpoint" }, 401);
+	}
+
+	let ecosystemIds: string[];
+
+	if (tokenType === TOKEN_TYPE.TRUST_SERVICE) {
+		// SHARED flow — tenantId is required
+		if (!tenantId) {
+			return c.json({ error: "tenantId is required for trust-service tokens" }, 400);
+		}
+
+		const agentRows = await sqlClient<{ orgId: string }[]>`
+			SELECT "orgId" FROM public.org_agents
+			WHERE "tenantId" = ${tenantId}
+			LIMIT 1
+		`;
+
+		if (agentRows.length === 0) {
+			return c.json({ error: `No organization found for tenantId '${tenantId}'` }, 404);
+		}
+
+		const orgId = agentRows[0]!.orgId;
+		ecosystemIds = await getEcosystemIdsByOrgId(orgId);
+	} else {
+		// Client-credentials flow — orgId = client_id from token
+		const orgId = user.rawPayload.client_id;
+		if (!orgId) {
+			return c.json({ error: "Invalid token: missing client_id claim" }, 401);
+		}
+		ecosystemIds = await getEcosystemIdsByOrgId(orgId);
+	}
+
+	if (ecosystemIds.length === 0) {
+		return c.json({ matched: false });
+	}
+
+	const matched = await matchLeafCertInEcosystems(leafCert, ecosystemIds);
+	return c.json({ matched });
 }
 
 export async function verifyCertHandler(c: any) {

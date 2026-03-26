@@ -20,6 +20,16 @@ export const EcosystemIdQuerySchema = z.object({
 		}),
 });
 
+export const OrgIdParamSchema = z.object({
+	orgId: z
+		.string()
+		.uuid("Organization ID must be a valid UUID")
+		.openapi({
+			param: { name: "orgId", in: "path" },
+			example: "550e8400-e29b-41d4-a716-446655440000",
+		}),
+});
+
 export const CertificateStatusSchema = z.enum(["active", "inactive"]);
 
 export const X509CertificateSchema = z.object({
@@ -60,6 +70,18 @@ export const AddX509CertificateSchema = z.object({
 });
 
 export const UpdateX509CertificateSchema = AddX509CertificateSchema.partial().omit({ entityId: true });
+
+export const MatchCertsSchema = z.object({
+	x509: z
+		.array(z.string().min(1))
+		.min(1, "At least one certificate is required")
+		.openapi({ example: ["MIICiz..."] }),
+	tenantId: z
+		.string()
+		.uuid("tenantId must be a valid UUID")
+		.optional()
+		.openapi({ example: "550e8400-e29b-41d4-a716-446655440000" }),
+});
 
 export const VerifyCertificateSchema = z.object({
 	certificateData: z

@@ -56,12 +56,8 @@ export const AddTrustedEntitySchema = z.object({
 	serviceEndpoint: z
 		.string()
 		.url("Invalid URL format for service endpoint")
-		.openapi({ example: "https://example.com/api" }),
-	consentRevocationEndpoint: z
-		.string()
-		.url("Invalid URL format for consent revocation endpoint")
 		.optional()
-		.openapi({ example: "https://example.com/revoke" }),
+		.openapi({ example: "https://example.com/api" }),
 	status: StatusSchema.optional().default("active").openapi({ example: "active" }),
 	orgId: z
 		.string()

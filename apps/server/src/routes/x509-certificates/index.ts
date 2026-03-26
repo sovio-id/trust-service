@@ -1,5 +1,5 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
-import { requireEcosystemLead, requireEcosystemMember } from "../../auth";
+import { requireEcosystemLead, requireEcosystemMember, requireOrgAccess } from "../../auth";
 import {
 	addCertRoute,
 	deleteRoute,
@@ -7,6 +7,8 @@ import {
 	getByEcosystemIdsRoute,
 	getByEntityIdRoute,
 	getByIdRoute,
+	getByOrgIdRoute,
+	matchCertsRoute,
 	updateRoute,
 	verifyCertRoute,
 } from "./routes";
@@ -17,6 +19,8 @@ import {
 	getByEcosystemIdsHandler,
 	getByEntityIdHandler,
 	getByIdHandler,
+	getByOrgIdHandler,
+	matchCertsHandler,
 	updateHandler,
 	verifyCertHandler,
 } from "./handlers";
@@ -25,7 +29,13 @@ const app = new OpenAPIHono();
 
 // Register specific static paths BEFORE dynamic /{id} routes to prevent pattern conflicts
 app.openapi(getByEcosystemIdsRoute, getByEcosystemIdsHandler);
+
+app.use(getByOrgIdRoute.getRoutingPath(), requireOrgAccess);
+app.openapi(getByOrgIdRoute, getByOrgIdHandler);
+
 app.openapi(verifyCertRoute, verifyCertHandler);
+
+app.openapi(matchCertsRoute, matchCertsHandler);
 
 app.use(addCertRoute.getRoutingPath(), async (c, next) => {
 	if (c.req.method === "POST") return requireEcosystemLead(c, next);
