@@ -3,6 +3,7 @@ import {
 	AddX509CertificateSchema,
 	EcosystemIdQuerySchema,
 	EcosystemIdsQuerySchema,
+	MatchCertsSchema,
 	OrgIdParamSchema,
 	PaginatedX509ResponseSchema,
 	UpdateX509CertificateSchema,
@@ -192,6 +193,30 @@ export const getByOrgIdRoute = createRoute({
 		401: { description: "Unauthorized - trust-service token or invalid token" },
 		403: { description: "Forbidden - token not authorized for this organization" },
 		404: { description: "No ecosystems found for the organization" },
+	},
+});
+
+export const matchCertsRoute = createRoute({
+	method: "post",
+	path: "/validate",
+	tags: ["X509 Certificates"],
+	summary: "Validate X.509 certificates against trusted store",
+	description:
+		"Verifies whether the provided certificate chain matches trusted certificates. ",
+	request: {
+		body: {
+			content: { "application/json": { schema: MatchCertsSchema } },
+			required: true,
+		},
+	},
+	responses: {
+		200: {
+			content: { "application/json": { schema: z.object({ matched: z.boolean() }) } },
+			description: "Validation result",
+		},
+		400: { description: "Bad request - tenantId required for trust-service token" },
+		401: { description: "Unauthorized - user tokens are not permitted" },
+		404: { description: "Tenant or organization not found" },
 	},
 });
 

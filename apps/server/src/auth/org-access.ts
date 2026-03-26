@@ -10,12 +10,13 @@ export const TOKEN_TYPE = {
 export type TokenType = (typeof TOKEN_TYPE)[keyof typeof TOKEN_TYPE];
 
 //Detects the type of token presented.
-function detectTokenType(user: AuthUser): TokenType {
+// client_id is only present in service-account (client credentials) tokens, not user tokens.
+export function detectTokenType(user: AuthUser): TokenType {
 	const trustServiceClientId = process.env.TRUST_SERVICE_CLIENT_ID || "trust-service";
-	const hasEcosystemAccess = Object.keys(user.ecosystemAccess).length > 0;
+	const clientId = user.rawPayload.client_id;
 
-	if (hasEcosystemAccess) return TOKEN_TYPE.USER;
-	if (user.rawPayload.azp === trustServiceClientId) return TOKEN_TYPE.TRUST_SERVICE;
+	if (!clientId) return TOKEN_TYPE.USER;
+	if (clientId === trustServiceClientId) return TOKEN_TYPE.TRUST_SERVICE;
 	return TOKEN_TYPE.CLIENT;
 }
 

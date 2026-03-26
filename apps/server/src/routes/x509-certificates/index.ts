@@ -8,6 +8,7 @@ import {
 	getByEntityIdRoute,
 	getByIdRoute,
 	getByOrgIdRoute,
+	matchCertsRoute,
 	updateRoute,
 	verifyCertRoute,
 } from "./routes";
@@ -19,6 +20,7 @@ import {
 	getByEntityIdHandler,
 	getByIdHandler,
 	getByOrgIdHandler,
+	matchCertsHandler,
 	updateHandler,
 	verifyCertHandler,
 } from "./handlers";
@@ -32,6 +34,8 @@ app.use(getByOrgIdRoute.getRoutingPath(), requireOrgAccess);
 app.openapi(getByOrgIdRoute, getByOrgIdHandler);
 
 app.openapi(verifyCertRoute, verifyCertHandler);
+
+app.openapi(matchCertsRoute, matchCertsHandler);
 
 app.use(addCertRoute.getRoutingPath(), async (c, next) => {
 	if (c.req.method === "POST") return requireEcosystemLead(c, next);
