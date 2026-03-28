@@ -10,12 +10,13 @@ import trustedEntitiesRoutes from "./routes/trusted-entities";
 import didsRoutes from "./routes/dids";
 import x509CertificatesRoutes from "./routes/x509-certificates";
 import usersRoutes from "./routes/users";
+import { except } from "hono/combine";
 
 await runMigrations();
 
 const app = new OpenAPIHono();
 
-app.use(logger());
+app.use(except(["/", "/docs", "/docs/", "/openapi.json"], logger()));
 app.use(
 	"/*",
 	cors({
