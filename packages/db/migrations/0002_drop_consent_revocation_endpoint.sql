@@ -1,0 +1,2 @@
+ALTER TABLE "trust_service"."trusted_entities" ALTER COLUMN "service_endpoint" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "trust_service"."trusted_entities" DROP COLUMN "consent_revocation_endpoint";

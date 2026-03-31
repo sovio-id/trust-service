@@ -61,7 +61,7 @@ export const AddX509CertificateSchema = z.object({
 		// 	/^-----BEGIN CERTIFICATE-----[\s\S]*-----END CERTIFICATE-----$/,
 		// 	"Invalid certificate format. Must be a valid PEM-encoded X.509 certificate"
 		// )
-		.openapi({ example: "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----" }),
+		.openapi({ example: "MIICZjCCAgugAw.........J48UoOHqC6ey3Vmyarmy9B+Qtkls3bzYkvZ" }),
 	status: CertificateStatusSchema.optional().default("active").openapi({ example: "active" }),
 	entityId: z
 		.string()
@@ -87,7 +87,7 @@ export const VerifyCertificateSchema = z.object({
 	certificateData: z
 		.string()
 		.min(1, "Certificate data is required")
-		.openapi({ example: "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----" }),
+		.openapi({ example: "MIICZjCCAgugAw.........J48UoOHqC6ey3Vmyarmy9B+Qtkls3bzYkvZ" }),
 	ecosystemIds: z
 		.array(z.string())
 		.optional()

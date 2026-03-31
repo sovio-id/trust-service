@@ -48,7 +48,6 @@ export async function getByCodeHandler(c: any) {
 		.select({
 			name: schema.trustedEntities.name,
 			serviceEndpoint: schema.trustedEntities.serviceEndpoint,
-			consentRevocationEndpoint: schema.trustedEntities.consentRevocationEndpoint,
 		})
 		.from(schema.trustedEntities)
 		.where(and(eq(schema.trustedEntities.code, code), eq(schema.trustedEntities.ecosystemId, ecosystemId)));

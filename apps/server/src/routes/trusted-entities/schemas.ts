@@ -20,8 +20,7 @@ export const TrustedEntitySchema = z.object({
 	createdAt: z.date(),
 	updatedAt: z.date(),
 	code: z.string(),
-	serviceEndpoint: z.string(),
-	consentRevocationEndpoint: z.string().nullable(),
+	serviceEndpoint: z.string().nullable(),
 	status: StatusSchema,
 	orgId: z.string(),
 	ecosystemId: z.string(),
@@ -32,8 +31,7 @@ export const TrustedEntitySchema = z.object({
 
 export const TrustedEntityByCodeSchema = z.object({
 	name: z.string(),
-	serviceEndpoint: z.string(),
-	consentRevocationEndpoint: z.string().nullable(),
+	serviceEndpoint: z.string().nullable(),
 });
 
 export const AddTrustedEntitySchema = z.object({

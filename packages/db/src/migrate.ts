@@ -40,7 +40,7 @@ export async function runMigrations() {
 			er.name AS ecosystem_role,
 			eo.status AS ecosystem_org_status
 		FROM public."user" u
-		LEFT JOIN public.user_org_roles uor ON uor."userId" = u.id
+		LEFT JOIN public.user_org_roles uor ON uor."userId" = u.id AND uor."orgId" IS NOT NULL
 		LEFT JOIN public.organisation o ON o.id = uor."orgId"
 		LEFT JOIN public.org_roles orl ON orl.id = uor."orgRoleId"
 		LEFT JOIN public.ecosystem_orgs eo ON eo."orgId" = o.id
