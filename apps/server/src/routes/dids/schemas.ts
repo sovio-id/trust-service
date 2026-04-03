@@ -37,3 +37,16 @@ export const AddDidSchema = z.object({
 });
 
 export const UpdateDidSchema = AddDidSchema.partial().omit({ entityId: true });
+
+export const VerifyDidSchema = z.object({
+	did: z
+		.string()
+		.min(1, "DID is required")
+		.regex(/^did:[a-z0-9]+:[a-zA-Z0-9.\-:_]+$/, "Invalid DID format. Must follow the pattern 'did:method:identifier'")
+		.openapi({ example: "did:example:123456789abcdefghi" }),
+	tenantId: z
+		.string()
+		.uuid("tenantId must be a valid UUID")
+		.optional()
+		.openapi({ example: "550e8400-e29b-41d4-a716-446655440000" }),
+});

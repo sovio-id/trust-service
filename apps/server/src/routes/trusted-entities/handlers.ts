@@ -23,11 +23,18 @@ export async function addEntityHandler(c: any) {
 		}
 	}
 
-	const [newEntity] = await db
-		.insert(schema.trustedEntities)
-		.values({ ...body, ecosystemId, createdBy: user.id, updatedBy: user.id })
-		.returning();
-	return c.json(newEntity, 201);
+	try {
+		const [newEntity] = await db
+			.insert(schema.trustedEntities)
+			.values({ ...body, ecosystemId, createdBy: user.id, updatedBy: user.id })
+			.returning();
+		return c.json(newEntity, 201);
+	} catch (err: any) {
+		if (err?.code === "23505" || err?.cause?.code === "23505" || err?.routine === "_bt_check_unique") {
+			return c.json({ error: `A trusted entity with code '${body.code}' already exists` }, 409);
+		}
+		throw err;
+	}
 }
 
 export async function getAllHandler(c: any) {

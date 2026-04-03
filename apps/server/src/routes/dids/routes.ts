@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { AddDidSchema, DidSchema, DidStatusSchema, EcosystemIdQuerySchema, UpdateDidSchema } from "./schemas";
+import { AddDidSchema, DidSchema, DidStatusSchema, EcosystemIdQuerySchema, UpdateDidSchema, VerifyDidSchema } from "./schemas";
 
 export const addDidRoute = createRoute({
 	method: "post",
@@ -122,6 +122,33 @@ export const updateRoute = createRoute({
 		400: { description: "Bad request - Invalid input data or DID format" },
 		403: { description: "Forbidden - User is not a lead of the ecosystem" },
 		404: { description: "DID not found with the specified ID" },
+	},
+});
+
+export const verifyDidRoute = createRoute({
+	method: "post",
+	path: "/verify",
+	tags: ["DIDs"],
+	summary: "Verify a DID exists in the trust-service",
+	description:
+		"Checks whether a DID is registered in the trust-service across the caller's ecosystems. " +
+		"trust-service token: requires tenantId to resolve org and ecosystems. " +
+		"Client-credentials token: resolves ecosystems from client_id. " +
+		"User tokens are rejected.",
+	request: {
+		body: {
+			content: { "application/json": { schema: VerifyDidSchema } },
+			required: true,
+		},
+	},
+	responses: {
+		200: {
+			content: { "application/json": { schema: z.object({ verified: z.boolean() }) } },
+			description: "Verification result",
+		},
+		400: { description: "Bad request - tenantId required for trust-service token" },
+		401: { description: "Unauthorized - user tokens are not permitted" },
+		404: { description: "Tenant or organization not found" },
 	},
 });
 

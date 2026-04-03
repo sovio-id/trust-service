@@ -7,6 +7,7 @@ import {
 	getByEntityIdRoute,
 	getByIdRoute,
 	updateRoute,
+	verifyDidRoute,
 } from "./routes";
 import {
 	addDidHandler,
@@ -15,9 +16,13 @@ import {
 	getByEntityIdHandler,
 	getByIdHandler,
 	updateHandler,
+	verifyDidHandler,
 } from "./handlers";
 
 const app = new OpenAPIHono();
+
+// No middleware — auth is handled inline in the handler
+app.openapi(verifyDidRoute, verifyDidHandler);
 
 app.use(addDidRoute.getRoutingPath(), async (c, next) => {
 	if (c.req.method === "POST") return requireEcosystemLead(c, next);
