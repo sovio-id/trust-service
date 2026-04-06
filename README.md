@@ -2,6 +2,8 @@
 
 A service for managing trusted entities, DIDs, and X509 certificates in the OID4VC ecosystem.
 
+[Features](#features) | [Setup](#setup) | [API Docs](#api-documentation) | [Dev Setup](DEV-README.md)
+
 ## Features
 
 - **Drizzle ORM** for database management with LibSQL/SQLite
