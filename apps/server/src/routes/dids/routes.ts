@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { AddDidSchema, DidSchema, DidStatusSchema, EcosystemIdQuerySchema, UpdateDidSchema, VerifyDidSchema } from "./schemas";
+import { AddDidSchema, CheckDidQuerySchema, DidSchema, DidStatusSchema, EcosystemIdQuerySchema, UpdateDidSchema, VerifyDidSchema } from "./schemas";
 
 export const addDidRoute = createRoute({
 	method: "post",
@@ -122,6 +122,28 @@ export const updateRoute = createRoute({
 		400: { description: "Bad request - Invalid input data or DID format" },
 		403: { description: "Forbidden - User is not a lead of the ecosystem" },
 		404: { description: "DID not found with the specified ID" },
+	},
+});
+
+export const checkDidRoute = createRoute({
+	method: "get",
+	path: "/check",
+	tags: ["DIDs"],
+	summary: "Check if a DID exists",
+	description:
+		"Public endpoint to check whether a DID is registered in the trust service. " +
+		"If ecosystemId is provided, the check is scoped to that ecosystem only. " +
+		"If omitted, the DID is matched across all records.",
+	request: {
+		query: CheckDidQuerySchema,
+	},
+	responses: {
+		200: {
+			content: { "application/json": { schema: z.object({ exists: z.boolean() }) } },
+			description: "DID existence check result",
+		},
+		400: { description: "Bad request - Invalid DID format or query parameters" },
+		429: { description: "Too many requests - Rate limit exceeded" },
 	},
 });
 

@@ -3,6 +3,7 @@ import { schema } from "@trust-service/db";
 import type { AuthUser } from "../../auth/types";
 import { TOKEN_TYPE, detectTokenType } from "../../auth/org-access";
 import {
+	checkDidExists,
 	deleteDid,
 	findDidById,
 	findDidInEcosystem,
@@ -91,6 +92,12 @@ export async function deleteHandler(c: any) {
 
 	await deleteDid(id);
 	return c.body(null, 204);
+}
+
+export async function checkDidHandler(c: any) {
+	const { did, ecosystemId } = c.req.valid("query");
+	const result = await checkDidExists(did, ecosystemId);
+	return c.json({ exists: result !== null });
 }
 
 export async function verifyDidHandler(c: any) {

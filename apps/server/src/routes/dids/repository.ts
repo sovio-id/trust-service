@@ -73,6 +73,25 @@ export async function deleteDid(id: string) {
 	await db.delete(schema.dids).where(eq(schema.dids.id, id));
 }
 
+export async function checkDidExists(did: string, ecosystemId?: string) {
+	if (ecosystemId) {
+		const [result] = await db
+			.select({ id: schema.dids.id })
+			.from(schema.dids)
+			.innerJoin(schema.trustedEntities, eq(schema.dids.entityId, schema.trustedEntities.id))
+			.where(and(eq(schema.dids.did, did), eq(schema.trustedEntities.ecosystemId, ecosystemId)))
+			.limit(1);
+		return result ?? null;
+	}
+
+	const [result] = await db
+		.select({ id: schema.dids.id })
+		.from(schema.dids)
+		.where(eq(schema.dids.did, did))
+		.limit(1);
+	return result ?? null;
+}
+
 export async function findOrgIdByTenantId(tenantId: string) {
 	const [row] = await sqlClient<{ orgId: string }[]>`
 		SELECT "orgId" FROM public.org_agents

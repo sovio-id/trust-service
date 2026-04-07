@@ -25,7 +25,7 @@ app.use(
 	}),
 );
 
-app.use("/api/*", jwtAuth);
+app.use("/api/*", except(["/api/dids/check"], jwtAuth));
 
 app.get("/", (c) => {
 	return c.text("Trust Service API - Visit /docs for API documentation");

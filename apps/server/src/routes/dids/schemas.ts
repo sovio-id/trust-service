@@ -38,6 +38,19 @@ export const AddDidSchema = z.object({
 
 export const UpdateDidSchema = AddDidSchema.partial().omit({ entityId: true });
 
+export const CheckDidQuerySchema = z.object({
+	did: z
+		.string()
+		.min(1, "DID is required")
+		.regex(/^did:[a-z0-9]+:[a-zA-Z0-9.\-:_]+$/, "Invalid DID format. Must follow the pattern 'did:method:identifier'")
+		.openapi({ param: { name: "did", in: "query" }, example: "did:example:123456789abcdefghi" }),
+	ecosystemId: z
+		.string()
+		.uuid("ecosystemId must be a valid UUID")
+		.optional()
+		.openapi({ param: { name: "ecosystemId", in: "query" }, example: "8daf616f-d795-49bd-b5c1-f6e400c406af" }),
+});
+
 export const VerifyDidSchema = z.object({
 	did: z
 		.string()

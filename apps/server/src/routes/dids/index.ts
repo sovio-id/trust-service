@@ -1,7 +1,10 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { requireEcosystemLead, requireEcosystemMember } from "../../auth";
+import { ipRateLimit } from "../../middleware/rate-limit";
+import { RATE_LIMIT } from "../../middleware/rate-limit-config";
 import {
 	addDidRoute,
+	checkDidRoute,
 	deleteRoute,
 	getAllRoute,
 	getByEntityIdRoute,
@@ -11,6 +14,7 @@ import {
 } from "./routes";
 import {
 	addDidHandler,
+	checkDidHandler,
 	deleteHandler,
 	getAllHandler,
 	getByEntityIdHandler,
@@ -20,6 +24,10 @@ import {
 } from "./handlers";
 
 const app = new OpenAPIHono();
+
+// Public endpoint — rate limited by IP (30 requests per minute)
+app.use(checkDidRoute.getRoutingPath(), ipRateLimit(RATE_LIMIT.DID_CHECK));
+app.openapi(checkDidRoute, checkDidHandler);
 
 // No middleware — auth is handled inline in the handler
 app.openapi(verifyDidRoute, verifyDidHandler);
