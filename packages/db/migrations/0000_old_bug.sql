@@ -1,4 +1,4 @@
-CREATE SCHEMA "trust_service";
+CREATE SCHEMA IF NOT EXISTS "trust_service";
 --> statement-breakpoint
 CREATE TABLE "trust_service"."dids" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
