@@ -15,7 +15,11 @@ export async function runMigrations() {
 	const migrationsFolder = join(__dirname, "..", "migrations");
 
 	console.log("Running migrations...");
-	await migrate(db, { migrationsFolder });
+	await migrate(db, {
+		migrationsFolder,
+		migrationsTable: "trust_service_migrations",
+		migrationsSchema: "trust_service",
+	});
 	console.log("Migrations completed successfully");
 
 	console.log("Creating views...");

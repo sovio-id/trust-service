@@ -9,4 +9,8 @@ export default defineConfig({
 		url: process.env.DATABASE_URL!,
 	},
 	schemaFilter: ["trust_service"],
+	migrations: {
+		table: "trust_service_migrations",
+		schema: "trust_service",
+	},
 });
