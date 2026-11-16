@@ -4,6 +4,13 @@ A service for managing trusted entities, DIDs, and X509 certificates in the OID4
 
 [Features](#features) | [Setup](#setup) | [API Docs](#api-documentation) | [Dev Setup](DEV-README.md)
 
+## Trust Registry Design (Gap-Closure)
+
+Standards-aligned trust registry evolution (PARC authorization model, X.509/DID trust binding, signed trust lists, TRQP v2.0, federation), with detailed migrations, endpoint contracts, and a trackable work-item map (`TR-001`…`TR-058`):
+
+- **[docs/trust-registry/README.md](docs/trust-registry/README.md)** — index, scope, normative references (ToIP/ETSI/IETF/W3C/ISO), conformance targets, and phase plan.
+- [00 Architecture](docs/trust-registry/00-architecture.md) · [01 Data model & migrations](docs/trust-registry/01-data-model-and-migrations.md) · [02 Authorization (PARC)](docs/trust-registry/02-authorization-model.md) · [03 X.509 anchors](docs/trust-registry/03-x509-trust-anchors.md) · [04 DID binding](docs/trust-registry/04-did-trust-binding.md) · [05 Trust-list publication](docs/trust-registry/05-trust-list-publication.md) · [06 TRQP binding](docs/trust-registry/06-trqp-binding.md) · [07 Federation & LoTE](docs/trust-registry/07-federation-and-lote.md) · [08 Security/auth/abuse](docs/trust-registry/08-security-auth-abuse.md) · [09 Audit/lifecycle/testing](docs/trust-registry/09-audit-lifecycle-testing.md) · [10 Issue map](docs/trust-registry/10-issue-map.md)
+
 ## Features
 
 - **Drizzle ORM** for database management with LibSQL/SQLite
