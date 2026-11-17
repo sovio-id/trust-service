@@ -143,8 +143,52 @@ The **v0.2 contract is the external PoC API**. The TRQP v2.0 / signed trust-list
 | `REGISTRY_ECOSYSTEM_CLAIM` | `registry_ecosystems` | JWT claim listing slugs an `ecosystem_authority` may write |
 | `KEYCLOAK_URL`, `KEYCLOAK_REALM` | — | Required for `/v1/admin/*` (OIDC JWT validation) |
 | `CORS_ORIGIN` | `*` | CORS origin |
+| `MIGRATIONS_FOLDER` | `packages/db/migrations` | Override migration directory for bundled deployments |
+| `TRUST_SERVICE_SKIP_VIEWS` | `false` | `true` skips the platform-dependent `user_org_ecosystem_details` view (standalone/local stacks) |
+| `OPENBAO_TOKEN_FILE` | — | Docker entrypoint reads the token from this file into `OPENBAO_TOKEN` |
 
 > Without `OPENBAO_ADDR`/`OPENBAO_TOKEN` the service starts with an **ephemeral local P-256 key**, logs a warning, and publishes that key in JWKS. This is development-only: signatures do not survive a restart. Production and PoC deployments must configure OpenBao.
+
+## Local Docker stack
+
+A ready-to-run local stack (PostgreSQL + OpenBao Transit + the registry) is defined in `Dockerfile` and `docker-compose.yml`:
+
+```bash
+# Build and start everything.
+docker compose up -d --build
+
+# Readiness and public keys.
+curl -s http://localhost:3000/health/ready
+curl -s http://localhost:3000/.well-known/jwks.json
+
+# A signed decision.
+curl -s "http://localhost:3000/v1/authorizations?ecosystem=edu&identifier_type=did&identifier=did%3Aweb%3Aissuer-a.example.edu&action=issue&format=dc%2Bsd-jwt&credential_type=DiplomaCredential"
+
+# Logs / shutdown.
+docker compose logs -f trust-registry
+docker compose down          # keep data
+docker compose down -v       # also reset Postgres and OpenBao
+```
+
+Host ports are configurable so the stack can coexist with local services:
+
+```bash
+POSTGRES_PORT=5436 OPENBAO_PORT=8211 TRUST_REGISTRY_PORT=3011 docker compose up -d
+```
+
+| Variable | Default host port | Service |
+|---|---|---|
+| `TRUST_REGISTRY_PORT` | `3000` | Registry HTTP API |
+| `OPENBAO_PORT` | `8200` | OpenBao UI/API |
+| `POSTGRES_PORT` | `5432` | PostgreSQL |
+
+Notes:
+
+- The image is a multi-stage build: dependencies and the server are bundled in a build stage, and the runtime stage runs as a non-root user with a HEALTHCHECK.
+- On start, `openbao-init` initializes/unseals OpenBao, enables Transit, creates the P-256 `trust-registry` key, and publishes a narrowly scoped token to a shared volume. **This is a single-node dev instance with one unseal share — do not use it in production.**
+- Fixtures from [`apps/server/seed/dev.json`](apps/server/seed/dev.json) are applied after migrations on every start. `REGISTRY_SEED_RESET=true` (set in compose) truncates only the `registry_*` tables first; set it to `false` if you want admin writes to survive restarts.
+- To reseed without resetting, run the one-shot tools service: `docker compose --profile tools run --rm seed`.
+- Standalone Postgres has none of the shared platform identity tables, so the legacy `user_org_ecosystem_details` view is skipped via `TRUST_SERVICE_SKIP_VIEWS=true`; the v0.2 registry API does not depend on it.
 
 ## OpenBao Transit setup
 

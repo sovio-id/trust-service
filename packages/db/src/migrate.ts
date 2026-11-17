@@ -12,7 +12,11 @@ export async function runMigrations() {
 	const client = postgres(process.env.DATABASE_URL!, { max: 1 });
 
 	const db = drizzle(client, { schema });
-	const migrationsFolder = join(__dirname, "..", "migrations");
+	// When the server is bundled into a single file, __dirname points at the
+	// server's dist/ directory rather than this package's src/ directory.
+	// Deployments can set MIGRATIONS_FOLDER explicitly (the Docker image does).
+	const migrationsFolder =
+		process.env.MIGRATIONS_FOLDER ?? join(__dirname, "..", "migrations");
 
 	console.log("Running migrations...");
 	await migrate(db, {
@@ -21,6 +25,16 @@ export async function runMigrations() {
 		migrationsSchema: "trust_service",
 	});
 	console.log("Migrations completed successfully");
+
+	// The platform identity/organisation tables live in the shared sovio
+	// database. Standalone deployments (e.g. the local Docker stack) do not
+	// have them, so allow skipping the dependent view without affecting the
+	// registry tables.
+	if (process.env.TRUST_SERVICE_SKIP_VIEWS === "true") {
+		console.log("Skipping platform views (TRUST_SERVICE_SKIP_VIEWS=true)");
+		await client.end();
+		return;
+	}
 
 	console.log("Creating views...");
 	await client`

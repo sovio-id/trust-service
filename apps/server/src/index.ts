@@ -13,9 +13,17 @@ import usersRoutes from "./routes/users";
 import { except } from "hono/combine";
 import registryRoutes from "./registry";
 import healthRoutes from "./registry/health";
+import { seedRegistry } from "./registry/seed";
 import { getJwks } from "./registry/signer";
 
 await runMigrations();
+
+// Optional first-boot fixtures (used by the local Docker stack). Seeding runs
+// after migrations so the registry_* tables exist; REGISTRY_SEED_RESET=true
+// resets only those tables before applying the checked-in fixtures.
+if (process.env.REGISTRY_SEED_FILE) {
+	await seedRegistry();
+}
 
 const app = new OpenAPIHono();
 

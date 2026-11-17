@@ -1,0 +1,146 @@
+# Copyright 2026 AyanWorks Technology Solutions Pvt. Ltd.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Local CDPI trust-registry v0.2 stack: PostgreSQL + OpenBao Transit + service.
+#
+#   docker compose up -d --build
+#   curl -s http://localhost:3000/health/ready
+#   curl -s http://localhost:3000/.well-known/jwks.json
+#
+# Fixtures from apps/server/seed/dev.json are (re)loaded on every start via
+# REGISTRY_SEED_RESET=true. Set it to "false" if you want admin writes to
+# survive restarts, then run the one-shot seed service below when needed:
+#
+#   REGISTRY_SEED_RESET=false docker compose up -d --build
+#   docker compose --profile tools run --rm seed
+#
+# OpenBao here is a single-node dev instance with one unseal share. Do not use
+# this compose file for production.
+
+name: trust-registry
+
+services:
+  postgres:
+    # 18+ changed the data directory layout; 16 keeps the simple
+    # /var/lib/postgresql/data mount used by this local stack.
+    image: postgres:16-alpine
+    container_name: trust-registry-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: trust
+      POSTGRES_PASSWORD: trust
+      POSTGRES_DB: trust_service
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trust -d trust_service"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+  openbao:
+    image: openbao/openbao:2.7.2
+    container_name: trust-registry-openbao
+    restart: unless-stopped
+    # The image defaults to `server -dev`; load the persistent PebbleDB config.
+    command: ["server"]
+    ports:
+      - "${OPENBAO_PORT:-8200}:8200"
+    environment:
+      BAO_ADDR: http://127.0.0.1:8200
+    volumes:
+      - openbao-data:/openbao/file
+      - ./docker/openbao/config.hcl:/openbao/config/config.hcl:ro
+    healthcheck:
+      test: ["CMD", "bao", "status"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+  openbao-init:
+    image: openbao/openbao:2.7.2
+    container_name: trust-registry-openbao-init
+    restart: unless-stopped
+    user: "0:0"
+    entrypoint: ["/bin/sh", "/scripts/init.sh"]
+    environment:
+      BAO_ADDR: http://openbao:8200
+      OPENBAO_SIGNING_KEY: trust-registry
+    volumes:
+      - ./docker/openbao/init.sh:/scripts/init.sh:ro
+      - openbao-init:/openbao-init
+    depends_on:
+      openbao:
+        condition: service_started
+
+  trust-registry:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: trust-registry:local
+    container_name: trust-registry
+    restart: unless-stopped
+    ports:
+      - "${TRUST_REGISTRY_PORT:-3000}:3000"
+    environment:
+      DATABASE_URL: postgres://trust:trust@postgres:5432/trust_service
+      PORT: "3000"
+      CORS_ORIGIN: "*"
+      REGISTRY_ENVIRONMENT: dev
+      # Standalone stack has no shared platform identity tables, so skip the
+      # legacy user_org_ecosystem_details view (not used by the v0.2 registry).
+      TRUST_SERVICE_SKIP_VIEWS: "true"
+      REGISTRY_SEED_FILE: ./seed/dev.json
+      REGISTRY_SEED_RESET: "true"
+      REGISTRY_ISSUER: trust-registry
+      RATE_LIMIT_PER_MINUTE: "300"
+      OPENBAO_ADDR: http://openbao:8200
+      OPENBAO_TOKEN_FILE: /openbao-init/trust-registry-token
+    volumes:
+      - openbao-init:/openbao-init:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      openbao:
+        condition: service_healthy
+      openbao-init:
+        condition: service_started
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "fetch('http://127.0.0.1:3000/health/ready').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 20s
+
+  # Optional one-shot fixture loader: docker compose --profile tools run --rm seed
+  seed:
+    profiles: ["tools"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: trust-registry:local
+    container_name: trust-registry-seed
+    entrypoint: []
+    command: ["bun", "run", "src/registry/seed.ts"]
+    environment:
+      DATABASE_URL: postgres://trust:trust@postgres:5432/trust_service
+      REGISTRY_SEED_FILE: ./seed/dev.json
+      REGISTRY_SEED_RESET: "false"
+    depends_on:
+      trust-registry:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
+  openbao-data:
+  openbao-init:

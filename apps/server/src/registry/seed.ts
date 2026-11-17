@@ -125,7 +125,10 @@ export async function seedRegistry(filePath: string = defaultSeedPath()): Promis
 	return { ecosystems: seed.ecosystems.length, entities, identifiers, entries };
 }
 
-if (import.meta.main) {
+// When this module is bundled into the server entry, import.meta.main is also
+// true, which would fire the CLI block before migrations run. Only treat this
+// as a CLI when the seed script itself was invoked (e.g. `bun run seed.ts`).
+if (import.meta.main && (process.argv[1] ?? "").endsWith("seed.ts")) {
 	const path = defaultSeedPath();
 	seedRegistry(path)
 		.then((counts) => {
