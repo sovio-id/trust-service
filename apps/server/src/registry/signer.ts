@@ -172,6 +172,13 @@ export async function getSigner(): Promise<ResponseSigner> {
 
 async function registerSigningKey(signer: ResponseSigner): Promise<void> {
 	try {
+		// Retire any previous active key before publishing the current one, so
+		// rotation keeps both public keys available in JWKS for the overlap window.
+		await sqlClient`
+			UPDATE trust_service.registry_signing_keys
+			SET status = 'retired', retired_at = now()
+			WHERE status = 'active' AND kid <> ${signer.kid}
+		`;
 		await sqlClient`
 			INSERT INTO trust_service.registry_signing_keys (kid, alg, public_jwk, status)
 			VALUES (${signer.kid}, ${signer.alg}, ${JSON.stringify(signer.publicJwk())}::jsonb, 'active')
