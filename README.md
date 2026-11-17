@@ -134,7 +134,7 @@ The **v0.2 contract is the external PoC API**. The TRQP v2.0 / signed trust-list
 | `REGISTRY_SEED_FILE` | `./seed/dev.json` | Fixture file (JSON; a subset of YAML) |
 | `REGISTRY_SEED_RESET` | `false` | `true` truncates only `registry_*` tables before seeding |
 | `RATE_LIMIT_PER_MINUTE` | `300` | Public query rate limit per client IP |
-| `RATE_LIMIT_ALLOWLIST` | — | Comma-separated IPs/CIDRs skipped by the rate limiter |
+| `RATE_LIMIT_ALLOWLIST` | — | Comma-separated client IPs skipped by the rate limiter |
 | `OPENBAO_ADDR` | — | OpenBao address, e.g. `https://openbao.internal:8200` |
 | `OPENBAO_TOKEN` | — | Token with `create` on `transit/sign/trust-registry` and `read` on `transit/keys/trust-registry` |
 | `OPENBAO_TRANSIT_MOUNT` | `transit` | Transit secrets mount |
