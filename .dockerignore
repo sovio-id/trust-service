@@ -1,0 +1,26 @@
+# Dependencies (reinstalled inside the image)
+node_modules
+
+# Git
+.git
+.gitignore
+
+# Web app (not needed for server image)
+apps/web
+
+# Environment files (injected at runtime via env vars or secrets)
+.env
+.env.*
+!.env.example
+
+# Build artifacts
+dist
+apps/server/server
+
+# Logs
+*.log
+
+# IDE / OS
+.DS_Store
+.vscode
+.idea
