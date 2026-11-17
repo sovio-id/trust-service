@@ -1,0 +1,170 @@
+{
+  "ecosystems": [
+    {
+      "slug": "edu",
+      "name": "Education ecosystem",
+      "description": "PoC fixtures: Issuers A-F and Verifier V1 (vericred#2, v0.2 section 11)"
+    },
+    {
+      "slug": "health",
+      "name": "Health ecosystem",
+      "description": "PoC fixtures: healthcare issuer"
+    }
+  ],
+  "entities": [
+    {
+      "ecosystemSlug": "edu",
+      "kind": "issuer",
+      "name": "Issuer A",
+      "contact": "issuer-a@example.edu",
+      "identifiers": [
+        { "type": "did", "value": "did:web:issuer-a.example.edu" }
+      ],
+      "entries": [
+        {
+          "action": "issue",
+          "format": "dc+sd-jwt",
+          "credentialType": "DiplomaCredential",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "ecosystemSlug": "edu",
+      "kind": "issuer",
+      "name": "Issuer B",
+      "contact": "issuer-b@example.edu",
+      "identifiers": [
+        { "type": "did", "value": "did:web:issuer-b.example.edu" }
+      ],
+      "entries": [
+        {
+          "action": "issue",
+          "format": "dc+sd-jwt",
+          "credentialType": "DiplomaCredential",
+          "status": "suspended"
+        }
+      ]
+    },
+    {
+      "ecosystemSlug": "edu",
+      "kind": "issuer",
+      "name": "Issuer C",
+      "contact": "issuer-c@example.edu",
+      "identifiers": [
+        { "type": "did", "value": "did:web:issuer-c.example.edu" }
+      ],
+      "entries": [
+        {
+          "action": "issue",
+          "format": "dc+sd-jwt",
+          "credentialType": "DiplomaCredential",
+          "status": "revoked"
+        }
+      ]
+    },
+    {
+      "ecosystemSlug": "edu",
+      "kind": "issuer",
+      "name": "Issuer D",
+      "contact": "issuer-d@example.edu",
+      "identifiers": [
+        { "type": "did", "value": "did:web:issuer-d.example.edu" }
+      ],
+      "entries": [
+        {
+          "action": "issue",
+          "format": "dc+sd-jwt",
+          "credentialType": "DiplomaCredential",
+          "status": "active",
+          "validFrom": "2020-01-01T00:00:00Z",
+          "validTo": "2024-01-01T00:00:00Z"
+        }
+      ]
+    },
+    {
+      "ecosystemSlug": "edu",
+      "kind": "issuer",
+      "name": "Issuer E",
+      "contact": "issuer-e@example.edu",
+      "identifiers": [
+        { "type": "did", "value": "did:web:issuer-e.example.edu" }
+      ],
+      "entries": [
+        {
+          "action": "issue",
+          "format": "dc+sd-jwt",
+          "credentialType": "DiplomaCredential",
+          "status": "active",
+          "validFrom": "2099-01-01T00:00:00Z"
+        }
+      ]
+    },
+    {
+      "ecosystemSlug": "edu",
+      "kind": "issuer",
+      "name": "Issuer F",
+      "contact": "issuer-f@example.edu",
+      "identifiers": [
+        {
+          "type": "x509_anchor",
+          "value": "3A:7F:1C:02:9B:44:E1:5D:0A:8E:2F:6C:3D:90:BA:11:52:67:C8:04:E3:1A:5F:8B:7D:20:C4:99:0E:6A:2B:31",
+          "subjectConstraints": {
+            "C": "US",
+            "O": "Example University",
+            "OU": "Registrar",
+            "CN": "issuer.example.edu"
+          }
+        }
+      ],
+      "entries": [
+        {
+          "action": "issue",
+          "format": "mso_mdoc",
+          "credentialType": "DiplomaCredential",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "ecosystemSlug": "edu",
+      "kind": "verifier",
+      "name": "Verifier V1",
+      "contact": "verifier-v1@example.edu",
+      "identifiers": [
+        { "type": "did", "value": "did:web:verifier-v1.example.edu" }
+      ],
+      "entries": [
+        {
+          "action": "verify",
+          "format": "dc+sd-jwt",
+          "credentialType": "DiplomaCredential",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "ecosystemSlug": "health",
+      "kind": "issuer",
+      "name": "Health Issuer H1",
+      "contact": "issuer-h1@example.health",
+      "identifiers": [
+        { "type": "did", "value": "did:web:issuer-h1.example.health" }
+      ],
+      "entries": [
+        {
+          "action": "issue",
+          "format": "dc+sd-jwt",
+          "credentialType": "HealthCredential",
+          "status": "active"
+        }
+      ]
+    }
+  ],
+  "notes": {
+    "NOT_FOUND": "Query an identifier that is not seeded, e.g. did:web:unknown.example.edu.",
+    "ECOSYSTEM_UNKNOWN": "Query ecosystem=unknown.",
+    "EXPIRED": "Issuer D with at omitted (validTo=2024-01-01T00:00:00Z).",
+    "NOT_YET_VALID": "Issuer E (validFrom=2099-01-01T00:00:00Z)."
+  }
+}

@@ -9,6 +9,10 @@ export const CREDEBL_ROLES = [
 	"holder",
 	"member",
 	"platform_admin",
+	// Trust-registry (CDPI A.2) roles.
+	"operator",
+	"ecosystem_authority",
+	"auditor",
 ] as const;
 
 export type CredeblRole = (typeof CREDEBL_ROLES)[number];
@@ -42,11 +46,15 @@ export interface JwtPayload {
 	exp: number;
 	iat: number;
 	scope?: string;
+	/** Keycloak Authentication Method References, e.g. ["pwd", "otp"] when MFA is used. */
+	amr?: string[];
 	email?: string;
 	name?: string;
 	preferred_username?: string;
 	client_id?: string;
 	resource_access?: ResourceAccess;
+	/** Slugs an ecosystem_authority is allowed to write to (PoC claim). */
+	registry_ecosystems?: string[];
 	realm_access?: {
 		roles: string[];
 	};

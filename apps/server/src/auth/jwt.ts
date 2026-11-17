@@ -48,6 +48,9 @@ function extractRoles(payload: JwtPayload): CredeblRole[] {
 		"holder",
 		"member",
 		"platform_admin",
+		"operator",
+		"ecosystem_authority",
+		"auditor",
 	];
 
 	return Array.from(roles).filter((role): role is CredeblRole =>

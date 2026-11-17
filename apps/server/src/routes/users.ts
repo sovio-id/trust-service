@@ -88,7 +88,7 @@ app.openapi(getUserOrgsEcosystemsRoute, async (c) => {
 		return c.json({ error: "User not found" }, 404);
 	}
 
-	const first = rows[0];
+	const first = rows[0]!;
 	const user = {
 		id: first.user_id,
 		email: first.user_email,

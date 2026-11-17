@@ -2,7 +2,7 @@
 
 A service for managing trusted entities, DIDs, and X509 certificates in the OID4VC ecosystem.
 
-[Features](#features) | [Setup](#setup) | [API Docs](#api-documentation) | [Dev Setup](DEV-README.md)
+[Features](#features) | [Setup](#setup) | [API Docs](#api-documentation) | [Trust Registry v0.2](#cdpi-poc-trust-registry-v02) | [Dev Setup](DEV-README.md)
 
 ## Trust Registry Design (Gap-Closure)
 
@@ -19,6 +19,7 @@ Standards-aligned trust registry evolution (PARC authorization model, X.509/DID 
   - Trusted Entities (issuers, verifiers, holders, endorsers)
   - DIDs (Decentralized Identifiers)
   - X509 Certificates
+- **CDPI PoC trust registry v0.2** (public, signed decision API under `/v1/*`, JWKS, health, seeded fixtures, role-scoped admin API and append-only audit)
 
 ## Database Schema
 
@@ -100,3 +101,265 @@ Once the server is running, visit:
 
 ## Airport Verification Flow Diagram
 <img width="3027" height="1796" alt="DY-Airport-Verification-Flow-2025-11-13-1939" src="https://github.com/user-attachments/assets/2ff25424-545e-48a6-a710-2415d5b780ff" />
+
+---
+
+# CDPI PoC Trust Registry v0.2
+
+This section covers the CDPI A.2 PoC-facing contract agreed in [`sovio-id/vericred#2`](https://github.com/sovio-id/vericred/issues/2) and tracked under the [end-to-end PoC epic #23](https://github.com/sovio-id/vericred/issues/23).
+
+The **v0.2 contract is the external PoC API**. The TRQP v2.0 / signed trust-list snapshot design in [`docs/trust-registry/`](docs/trust-registry/README.md) is the post-PoC target and is **not** implemented here. The two share the same decision vocabulary and will share an evaluator later.
+
+## Contract summary
+
+| Item | Value |
+|---|---|
+| Query API | `GET /v1/authorizations` |
+| Signed answer | ES256 compact JWS; `Accept: application/jwt` returns the JWS only |
+| Signing key | OpenBao Transit, P-256 (`ECC_NIST_P256`-equivalent), non-exportable |
+| JWKS | `/.well-known/jwks.json` (also `/v1/jwks.json`) |
+| Decisions | `AUTHORIZED`, `NOT_FOUND`, `SUSPENDED`, `REVOKED`, `NOT_YET_VALID`, `EXPIRED`, `ECOSYSTEM_UNKNOWN` |
+| HTTP semantics | Negative decisions are still **HTTP 200**; only malformed queries are `400` |
+| Validity | `exp = iat + 300` |
+| Port / health | `3000`, `GET /health/live`, `GET /health/ready` |
+
+## Environment variables
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `DATABASE_URL` | — | PostgreSQL connection string (required) |
+| `PORT` | `3000` | HTTP port |
+| `REGISTRY_ENVIRONMENT` | — | `dev` / `poc` / `prod`, injected by infra |
+| `REGISTRY_ISSUER` | `trust-registry` | `iss` claim in signed answers |
+| `REGISTRY_SEED_FILE` | `./seed/dev.json` | Fixture file (JSON; a subset of YAML) |
+| `REGISTRY_SEED_RESET` | `false` | `true` truncates only `registry_*` tables before seeding |
+| `RATE_LIMIT_PER_MINUTE` | `300` | Public query rate limit per client IP |
+| `RATE_LIMIT_ALLOWLIST` | — | Comma-separated IPs/CIDRs skipped by the rate limiter |
+| `OPENBAO_ADDR` | — | OpenBao address, e.g. `https://openbao.internal:8200` |
+| `OPENBAO_TOKEN` | — | Token with `create` on `transit/sign/trust-registry` and `read` on `transit/keys/trust-registry` |
+| `OPENBAO_TRANSIT_MOUNT` | `transit` | Transit secrets mount |
+| `OPENBAO_SIGNING_KEY` | `trust-registry` | Transit key name |
+| `REGISTRY_REQUIRE_MFA` | `false` | `true` enforces MFA (`amr`) on all `/v1/admin/*` routes |
+| `REGISTRY_ECOSYSTEM_CLAIM` | `registry_ecosystems` | JWT claim listing slugs an `ecosystem_authority` may write |
+| `KEYCLOAK_URL`, `KEYCLOAK_REALM` | — | Required for `/v1/admin/*` (OIDC JWT validation) |
+| `CORS_ORIGIN` | `*` | CORS origin |
+
+> Without `OPENBAO_ADDR`/`OPENBAO_TOKEN` the service starts with an **ephemeral local P-256 key**, logs a warning, and publishes that key in JWKS. This is development-only: signatures do not survive a restart. Production and PoC deployments must configure OpenBao.
+
+## OpenBao Transit setup
+
+Run once per environment against the OpenBao cluster used by the PoC:
+
+```bash
+export OPENBAO_ADDR=https://openbao.internal:8200
+export VAULT_TOKEN=<root-or-admin-token>
+
+# 1. Enable Transit (skip if already enabled).
+openbao secrets enable -path=transit transit
+
+# 2. Create the dedicated registry signing key (P-256 / ES256).
+openbao write transit/keys/trust-registry \
+  type=ecdsa-p256 \
+  exportable=false \
+  description="CDPI PoC trust-registry v0.2 response signing key"
+
+# 3. Create a policy scoped to signing + public-key read.
+cat > /tmp/trust-registry-policy.hcl <<'EOF'
+path "transit/sign/trust-registry" {
+  capabilities = ["create", "update"]
+}
+path "transit/keys/trust-registry" {
+  capabilities = ["read"]
+}
+path "sys/health" {
+  capabilities = ["read"]
+}
+EOF
+openbao policy write trust-registry /tmp/trust-registry-policy.hcl
+
+# 4. Issue a token for the service and set OPENBAO_TOKEN in the deployment.
+openbao token create -policy=trust-registry -period=24h -display-name=trust-registry
+```
+
+The service reads the current public key from `transit/keys/trust-registry` at startup, derives a stable `kid` of `<key>-v<version>`, and publishes it in JWKS. Rotating the Transit key creates a new version; previously published keys remain in JWKS for the overlap window so existing verifiers can still validate older answers.
+
+OpenBao returns an ECDSA signature as `vault:vN:<base64 DER>`; the service strips the prefix, base64-decodes it, and converts the DER `SEQUENCE{r,s}` into the 64-byte P1363 `r‖s` format required by compact JWS. `apps/server/src/registry/jws.ts` implements this conversion and is covered by tests.
+
+> **Infra note:** `sovio-id/cdpi-poc-infra` currently provisions an AWS KMS `ECC_NIST_P256` registry key and injects `REGISTRY_SIGNING_KEY_ARN`. For this PoC the OpenBao config above is authoritative; update `stack/services.tf` to pass `OPENBAO_ADDR`/`OPENBAO_TOKEN` (via the existing secret mechanism) instead of `REGISTRY_SIGNING_KEY_ARN`.
+
+## Roles and MFA policy
+
+The admin API requires a Keycloak-issued Bearer token (`RS256`, verified against `KEYCLOAK_URL/realms/KEYCLOAK_REALM`). Three registry roles are recognised in addition to the legacy `platform_admin`/`admin` roles:
+
+| Role | Write scope | Read scope |
+|---|---|---|
+| `operator` | Any ecosystem; create/activate/suspend/revoke | All ecosystems + full audit log |
+| `ecosystem_authority` | Only slugs listed in the `registry_ecosystems` JWT claim | Own slugs + their audit events |
+| `auditor` | None | All ecosystems + full audit log and chain verification |
+
+### Keycloak realm setup (one-off)
+
+```bash
+# Client roles (assign to a dedicated "trust-registry-admin" client).
+for role in operator ecosystem_authority auditor; do
+  kcadm.sh create roles -r sovio -s name="$role"
+done
+
+# Example: scope an ecosystem_authority to the "edu" ecosystem.
+kcadm.sh add-roles -r sovio \
+  --uusername registry-operator --cclientid trust-registry-admin \
+  --rolename operator
+```
+
+For `ecosystem_authority`, add a **client-level mapper** named `registry_ecosystems` that emits a JSON array of allowed slugs into the token:
+
+```json
+{ "edu", "health" }
+```
+
+### MFA policy (recommended, enforced with `REGISTRY_REQUIRE_MFA=true`)
+
+1. In Keycloak, enable **Authentication → Policies → Required Action → Configure OTP**.
+2. Add an **OTP Form** execution to the browser flow and set it to `REQUIRED`.
+3. Bind that flow to the `trust-registry-admin` client via a **Authentication Flow Binding Override** for *Browser flow*.
+4. Add a hardcoded attribute mapper `amr` with value `otp` (Keycloak populates `amr` automatically when MFA succeeds; add the mapper only for clients that do not).
+5. Set `REGISTRY_REQUIRE_MFA=true` in the service deployment. Admin routes then reject tokens without `amr` containing `mfa`/`otp`/`totp`/`webauthn`/`sms`/`email`.
+
+## Seed and reset fixtures
+
+Fixtures follow v0.2 §11: ecosystems `edu` and `health`, Issuers A–F, Verifier V1, and rows for every decision code.
+
+```bash
+# Seed (idempotent upserts).
+bun run registry:seed
+
+# Reset only the registry_* tables, then reseed.
+REGISTRY_SEED_RESET=true bun run registry:seed
+
+# Custom fixture file.
+REGISTRY_SEED_FILE=/app/seed/poc.json bun run registry:seed
+```
+
+The reset operation truncates **only** `registry_ecosystems`, `registry_entities`, `registry_identifiers`, `registry_entries` and `registry_audit_log`. The legacy `trusted_entities`, `dids` and `x509_certificates` tables and all existing develop data are never touched by the migration or the seed.
+
+Notes for reproducing decisions (see `apps/server/seed/dev.json`):
+
+- `AUTHORIZED` — `did:web:issuer-a.example.edu`
+- `SUSPENDED` — `did:web:issuer-b.example.edu`
+- `REVOKED` — `did:web:issuer-c.example.edu`
+- `EXPIRED` — `did:web:issuer-d.example.edu` (`validTo = 2024-01-01T00:00:00Z`)
+- `NOT_YET_VALID` — `did:web:issuer-e.example.edu` (`validFrom = 2099-01-01T00:00:00Z`)
+- `NOT_FOUND` — any unseeded identifier, e.g. `did:web:unknown.example.edu`
+- `ECOSYSTEM_UNKNOWN` — `ecosystem=unknown`
+- X.509 subject-constrained anchor — Issuer F (`mso_mdoc`), query with `subject.C=US&subject.O=Example+University&subject.OU=Registrar&subject.CN=issuer.example.edu`
+
+## Public API examples
+
+```bash
+# 1. Signed decision (JSON envelope with the compact JWS in `.jws`).
+curl -sG 'http://localhost:3000/v1/authorizations' \
+  --data-urlencode 'ecosystem=edu' \
+  --data-urlencode 'identifier_type=did' \
+  --data-urlencode 'identifier=did:web:issuer-a.example.edu' \
+  --data-urlencode 'action=issue' \
+  --data-urlencode 'format=dc+sd-jwt' \
+  --data-urlencode 'credential_type=DiplomaCredential'
+
+# 2. Compact JWS only.
+curl -sG -H 'Accept: application/jwt' 'http://localhost:3000/v1/authorizations' \
+  --data-urlencode 'ecosystem=edu' \
+  --data-urlencode 'identifier_type=did' \
+  --data-urlencode 'identifier=did:web:issuer-b.example.edu' \
+  --data-urlencode 'action=issue' \
+  --data-urlencode 'format=dc+sd-jwt' \
+  --data-urlencode 'credential_type=DiplomaCredential'
+
+# 3. Evaluate at a specific point in time (here Issuer D is expired).
+curl -sG 'http://localhost:3000/v1/authorizations' \
+  --data-urlencode 'ecosystem=edu' \
+  --data-urlencode 'identifier_type=did' \
+  --data-urlencode 'identifier=did:web:issuer-d.example.edu' \
+  --data-urlencode 'action=issue' \
+  --data-urlencode 'format=dc+sd-jwt' \
+  --data-urlencode 'credential_type=DiplomaCredential' \
+  --data-urlencode 'at=2026-11-17T00:00:00Z'
+
+# 4. Discover public keys.
+curl -s http://localhost:3000/.well-known/jwks.json
+```
+
+A JSON response looks like:
+
+```json
+{
+  "query": { "ecosystem": "edu", "identifier_type": "did", "identifier": "did:web:issuer-a.example.edu", "action": "issue", "format": "dc+sd-jwt", "credential_type": "DiplomaCredential", "at": "2026-11-17T..." },
+  "result": {
+    "authorized": true,
+    "decision": "AUTHORIZED",
+    "entry_id": "...",
+    "entry_version": 1,
+    "entity": { "id": "...", "kind": "issuer", "name": "Issuer A" },
+    "valid_from": "2020-01-01T00:00:00.000Z",
+    "valid_to": null
+  },
+  "iat": 1763347200,
+  "exp": 1763347500,
+  "jws": "eyJhbGciOiJFUzI1NiIsImtpZCI6InRydXN0LXJlZ2lzdHJ5LXYxIiwidHlwIjoiSldUIn0..."
+}
+```
+
+Verifiers must verify `jws` against a key from `/.well-known/jwks.json` matched by `kid`, check `alg = ES256`, `exp > now` and `iat <= now`, and compare the signed `result` with the unsigned envelope. **Fail closed** on any verification error or when the registry is unreachable.
+
+Other public read endpoints:
+
+- `GET /v1/ecosystems`
+- `GET /v1/ecosystems/{slug}/issuers`
+- `GET /v1/entries?ecosystem=edu&status=active`
+
+## Admin API examples
+
+All routes require `Authorization: Bearer <Keycloak JWT>`; when `REGISTRY_REQUIRE_MFA=true` the token must also carry an MFA `amr`.
+
+```bash
+TOKEN=<keycloak-jwt>
+
+curl -X POST http://localhost:3000/v1/admin/ecosystems -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"slug":"edu","name":"Education ecosystem"}'
+
+curl -X POST http://localhost:3000/v1/admin/entities -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"ecosystemSlug":"edu","kind":"issuer","name":"Issuer A"}'
+
+curl -X PATCH http://localhost:3000/v1/admin/entries/<uuid>/status -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"status":"suspended","reason":"PoC negative case"}'
+
+# Auditor-only.
+curl -s -H "Authorization: Bearer $TOKEN" http://localhost:3000/v1/admin/audit
+curl -s -H "Authorization: Bearer $TOKEN" http://localhost:3000/v1/admin/audit/verify
+```
+
+Every admin write appends a hash-chained event to `registry_audit_log` with actor subject, role, ecosystem, before/after state, `prev_hash` and `hash`. `GET /v1/admin/audit/verify` recomputes the chain and returns `{ ok, checked, brokenAt? }`.
+
+## Health endpoints
+
+- `GET /health/live` — process-only liveness (`200 { "status": "ok", ... }`)
+- `GET /health/ready` — checks PostgreSQL and the signing backend; returns `503` with per-check status when either is unavailable, and reports the active signer backend (`openbao` or `local-dev`).
+
+Both are unauthenticated and intended for container/ALB health checks. The PoC infra contract uses `/health/ready` on port `3000`.
+
+## Deployment notes
+
+- Image: `oven/bun:1.3.3-alpine`, `EXPOSE 3000`, entrypoint `bun run src/index.ts`. Tag/promote the image as **`trust-registry`** to match `cdpi-poc-infra/stack/services.tf`.
+- Migrations run at startup and are additive (`0003_trust_registry_v02.sql`). No legacy tables are dropped or altered.
+- `runMigrations()` uses `trust_service.trust_service_migrations` as the migration table, so the existing migration history on `develop` is preserved.
+
+## Tests and checks
+
+```bash
+bun run check-types   # TypeScript across all workspaces
+bun run build         # tsdown server build + Next.js web build
+bun test              # decision logic + ES256 signing/JWS conversion tests (9 tests)
+```
+

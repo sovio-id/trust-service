@@ -22,7 +22,9 @@
     "db:push": "turbo -F @trust-service/db db:push",
     "db:studio": "turbo -F @trust-service/db db:studio",
     "db:generate": "turbo -F @trust-service/db db:generate",
-    "db:migrate": "turbo -F @trust-service/db db:migrate"
+    "db:migrate": "turbo -F @trust-service/db db:migrate",
+    "registry:seed": "turbo -F server seed",
+    "test": "turbo -F server test"
   },
   "dependencies": {
     "dotenv": "^17.2.2",

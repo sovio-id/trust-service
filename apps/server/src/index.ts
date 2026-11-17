@@ -11,6 +11,9 @@ import didsRoutes from "./routes/dids";
 import x509CertificatesRoutes from "./routes/x509-certificates";
 import usersRoutes from "./routes/users";
 import { except } from "hono/combine";
+import registryRoutes from "./registry";
+import healthRoutes from "./registry/health";
+import { getJwks } from "./registry/signer";
 
 await runMigrations();
 
@@ -36,15 +39,21 @@ app.route("/api/dids", didsRoutes);
 app.route("/api/x509-certificates", x509CertificatesRoutes);
 app.route("/api/users", usersRoutes);
 
+// --- CDPI PoC trust registry (vericred#2, contract v0.2) ---
+app.route("/v1", registryRoutes);
+app.route("/health", healthRoutes);
+app.get("/.well-known/jwks.json", async (c) => c.json(await getJwks(), 200));
+
 app.doc("/openapi.json", {
-	openapi: "3.0.0",
+	openapi: "3.1.0",
 	info: {
-		version: "1.0.0",
+		version: "1.1.0",
 		title: "Trust Service API",
 		description:
-			"API for managing trusted entities, DIDs, and X509 certificates. Requires authentication via CREDEBL Platform JWT token with platform_admin or admin role.",
+			"Legacy administration API for trusted entities, DIDs and X.509 certificates under /api/*, " +
+			"plus the CDPI PoC trust-registry v0.2 public API under /v1/* (`GET /v1/authorizations`, " +
+			"JWKS at /.well-known/jwks.json) and health endpoints under /health/*.",
 	},
-	security: [{ bearerAuth: [] }],
 });
 
 app.openAPIRegistry.registerComponent("securitySchemes", "bearerAuth", {

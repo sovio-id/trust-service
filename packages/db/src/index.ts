@@ -9,4 +9,5 @@ const db = drizzle(client, { schema });
 export default db;
 export { client as sqlClient };
 export { schema };
+export * from "./schema";
 export { runMigrations } from "./migrate";
