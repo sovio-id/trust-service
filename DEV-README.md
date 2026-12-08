@@ -391,6 +391,13 @@ Trust Service
           └──▶ Verifier agent       (trust list integration)
 ```
 
+**Agent trust list URL (`GET /api/x509-certificates/trust-list`)**
+A public, rate-limited (60 requests per minute per IP) endpoint that returns the X.509 trust list as a JSON array of base64-encoded DER certificates, the format agents read from `TRUST_LIST_URL`. Only certificates that are `active`, not expired, and owned by an `active` trusted entity are included, so deactivating an entity or certificate removes it from the list. Pass `?ecosystemId=<id>` to scope the list to one ecosystem; without it, all ecosystems are included.
+
+```bash
+curl 'https://<trust-service-host>/api/x509-certificates/trust-list?ecosystemId=<ecosystem-id>'
+```
+
 Ecosystem members may also directly read the trust list — including the full entity registry and associated X.509 certificates — for any ecosystem they belong to.
 
 ---

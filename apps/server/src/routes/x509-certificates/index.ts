@@ -1,4 +1,6 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
+import { ipRateLimit } from "../../middleware/rate-limit";
+import { RATE_LIMIT } from "../../middleware/rate-limit-config";
 import { requireEcosystemLead, requireEcosystemMember, requireOrgAccess } from "../../auth";
 import {
 	addCertRoute,
@@ -9,6 +11,7 @@ import {
 	getByIdRoute,
 	getByOrgIdRoute,
 	matchCertsRoute,
+	trustListRoute,
 	updateRoute,
 	verifyCertRoute,
 } from "./routes";
@@ -21,6 +24,7 @@ import {
 	getByIdHandler,
 	getByOrgIdHandler,
 	matchCertsHandler,
+	trustListHandler,
 	updateHandler,
 	verifyCertHandler,
 } from "./handlers";
@@ -28,6 +32,10 @@ import {
 const app = new OpenAPIHono();
 
 // Register specific static paths BEFORE dynamic /{id} routes to prevent pattern conflicts
+// Public endpoint (no JWT, see index.ts) — rate limited by IP
+app.use(trustListRoute.getRoutingPath(), ipRateLimit(RATE_LIMIT.TRUST_LIST));
+app.openapi(trustListRoute, trustListHandler);
+
 app.openapi(getByEcosystemIdsRoute, getByEcosystemIdsHandler);
 
 app.use(getByOrgIdRoute.getRoutingPath(), requireOrgAccess);

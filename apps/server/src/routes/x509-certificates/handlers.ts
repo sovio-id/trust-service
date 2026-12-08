@@ -1,6 +1,6 @@
 import { X509Certificate } from "node:crypto";
 import db, { schema, sqlClient } from "@trust-service/db";
-import { eq, and, asc, count, inArray } from "drizzle-orm";
+import { eq, and, asc, count, gt, inArray } from "drizzle-orm";
 import type { AuthUser } from "../../auth/types";
 import { TOKEN_TYPE, detectTokenType } from "../../auth/org-access";
 
@@ -365,4 +365,24 @@ export async function verifyCertHandler(c: any) {
 	}
 
 	return c.json({ verified: certificates.length > 0 });
+}
+
+export async function trustListHandler(c: any) {
+	const { ecosystemId } = c.req.valid("query");
+
+	const rows = await db
+		.select({ certificateData: schema.x509Certificates.certificateData })
+		.from(schema.x509Certificates)
+		.innerJoin(schema.trustedEntities, eq(schema.x509Certificates.entityId, schema.trustedEntities.id))
+		.where(
+			and(
+				eq(schema.x509Certificates.status, "active"),
+				eq(schema.trustedEntities.status, "active"),
+				gt(schema.x509Certificates.expiresAt, new Date()),
+				ecosystemId ? eq(schema.trustedEntities.ecosystemId, ecosystemId) : undefined,
+			),
+		)
+		.orderBy(asc(schema.x509Certificates.createdAt));
+
+	return c.json([...new Set(rows.map((row) => row.certificateData.replace(/\s+/g, "")))]);
 }
