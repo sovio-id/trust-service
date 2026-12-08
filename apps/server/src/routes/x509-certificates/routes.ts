@@ -240,3 +240,30 @@ export const verifyCertRoute = createRoute({
 		},
 	},
 });
+
+export const trustListRoute = createRoute({
+	method: "get",
+	path: "/trust-list",
+	tags: ["X509 Certificates"],
+	summary: "Get the X.509 trust list",
+	description:
+		"Public endpoint returning the trust list as a JSON array of base64-encoded DER certificates, " +
+		"the format wallet and verifier agents read from their TRUST_LIST_URL. " +
+		"Only certificates that are active, not expired, and belong to an active trusted entity are included. " +
+		"If ecosystemId is provided, the list is scoped to that ecosystem; otherwise all ecosystems are included.",
+	request: {
+		query: z.object({
+			ecosystemId: z.string().min(1).optional().openapi({
+				param: { name: "ecosystemId", in: "query" },
+				example: "8daf616f-d795-49bd-b5c1-f6e400c406af",
+			}),
+		}),
+	},
+	responses: {
+		200: {
+			content: { "application/json": { schema: z.array(z.string()) } },
+			description: "Base64-encoded DER certificates",
+		},
+		429: { description: "Too many requests - Rate limit exceeded" },
+	},
+});
