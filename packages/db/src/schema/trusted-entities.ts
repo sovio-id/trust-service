@@ -1,5 +1,4 @@
-import { sql } from "drizzle-orm";
-import { pgTable, pgSchema, text, timestamp, boolean, jsonb, uuid } from "drizzle-orm/pg-core";
+import { pgSchema, text, timestamp, boolean, jsonb, uuid } from "drizzle-orm/pg-core";
 
 export const trustServiceSchema = pgSchema("trust_service");
 

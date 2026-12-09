@@ -342,7 +342,7 @@ export async function matchCertsHandler(c: any) {
 export async function verifyCertHandler(c: any) {
 	const { certificateData, ecosystemIds } = c.req.valid("json");
 
-	let certificates;
+	let certificates: { id: string }[];
 
 	if (ecosystemIds && ecosystemIds.length > 0) {
 		certificates = await db
