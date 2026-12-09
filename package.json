@@ -1,5 +1,7 @@
 {
   "name": "trust-service",
+  "license": "Apache-2.0",
+  "repository": { "type": "git", "url": "https://github.com/sovio-id/trust-service.git" },
   "private": true,
   "type": "module",
   "workspaces": {
