@@ -168,16 +168,39 @@ describe.skipIf(!dbEnabled)("x509 certificate routes", () => {
 			expect(((await res.json()) as { certificateData: string }).certificateData).toBe(toPem(VALID_CERT_2));
 		});
 
-		// POST accepts base64 DER, but PUT passes certificateData straight to X509Certificate, which
-		// needs PEM. This pins the current behaviour; if PUT is made to accept base64, flip it to 200.
-		test("PUT currently rejects base64 DER that POST accepts", async () => {
+		test("PUT accepts the same base64 DER format that POST accepts", async () => {
 			const e = await seedEntity(ECO_A);
-			const cert = await seedCert(e.id, VALID_CERT_1);
+			const cert = await seedCert(e.id, VALID_CERT_1, { expiresAt: new Date("2100-01-01Z") });
 			const res = await api().request(
 				`${base}/${cert.id}?ecosystemId=${ECO_A}`,
 				json({ certificateData: VALID_CERT_2 }, "PUT"),
 			);
+			expect(res.status).toBe(200);
+			const body = (await res.json()) as { certificateData: string; expiresAt: string };
+			expect(body.certificateData).toBe(VALID_CERT_2);
+			expect(new Date(body.expiresAt).getUTCFullYear()).toBe(2126);
+		});
+
+		test("PUT rejects an expired base64 certificate", async () => {
+			const e = await seedEntity(ECO_A);
+			const cert = await seedCert(e.id, VALID_CERT_1);
+			const res = await api().request(
+				`${base}/${cert.id}?ecosystemId=${ECO_A}`,
+				json({ certificateData: EXPIRED_CERT }, "PUT"),
+			);
 			expect(res.status).toBe(400);
+			expect(((await res.json()) as { error: string }).error).toContain("expired");
+		});
+
+		test("PUT rejects data that is not a certificate", async () => {
+			const e = await seedEntity(ECO_A);
+			const cert = await seedCert(e.id, VALID_CERT_1);
+			const res = await api().request(
+				`${base}/${cert.id}?ecosystemId=${ECO_A}`,
+				json({ certificateData: "bm90IGEgY2VydA==" }, "PUT"),
+			);
+			expect(res.status).toBe(400);
+			expect(((await res.json()) as { error: string }).error).toContain("Invalid X.509");
 		});
 
 		test("PUT rejects an expired certificate", async () => {
