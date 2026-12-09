@@ -1,10 +1,10 @@
-# CREDEBL Trust Service — API Reference
+# Trust Service — API reference
 
 ---
 
 ### 3.4. Trust Service
 
-The Trust Service is a dedicated microservice that acts as the authoritative source of trust within an ecosystem. It is hosted at `` and exposes a set of REST APIs for managing trusted entities, their X.509 certificates, and trust list resolution.
+The Trust Service is a dedicated microservice that acts as the authoritative source of trust within an ecosystem. It exposes a set of REST APIs (the base URL is wherever you run it; see the [README](README.md)) for managing trusted entities, their X.509 certificates, and trust list resolution.
 
 Trusted entities may be classified as:
 
@@ -221,7 +221,7 @@ Verifies whether the provided certificate chain matches the trusted certificates
 
 ###### Note: This endpoint is consumed by the agent for X.509 validation in the issuance and verification flow.
 
-**Autharization type:** Client token and Trust service (custom token)
+**Authorization type:** Client token and Trust service (custom token)
 
 **Endpoint**
 
