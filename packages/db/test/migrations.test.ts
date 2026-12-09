@@ -20,6 +20,16 @@ interface JournalEntry {
 }
 const journal = JSON.parse(readFileSync(join(MIGRATIONS_DIR, "meta/_journal.json"), "utf8")).entries as JournalEntry[];
 
+/** Await a query that must fail and return its error. (`expect(query).rejects` hangs on Bun 1.3.3.) */
+async function failure(query: PromiseLike<unknown>): Promise<Record<string, unknown>> {
+	try {
+		await query;
+	} catch (e) {
+		return e as Record<string, unknown>;
+	}
+	throw new Error("expected the query to fail");
+}
+
 describe("migration files", () => {
 	test("journal is sequential and strictly increasing in time", () => {
 		expect(journal.map((e) => e.idx)).toEqual(journal.map((_, i) => i));
@@ -145,26 +155,20 @@ describe.skipIf(!dbEnabled)("applying migrations to an empty database", () => {
 	test("code and did are unique", async () => {
 		await sql`INSERT INTO trust_service.trusted_entities (id, name, roles, code, ecosystem_id, created_by, updated_by)
 			VALUES ('00000000-0000-4000-8000-000000000001', 'E', '[]', 'dup-code', 'eco', 'u', 'u')`;
-		await expect(
-			sql`INSERT INTO trust_service.trusted_entities (name, roles, code, ecosystem_id, created_by, updated_by)
-				VALUES ('E2', '[]', 'dup-code', 'eco', 'u', 'u')`,
-		).rejects.toMatchObject({ constraint_name: "trusted_entities_code_unique" });
+		expect(await failure(sql`INSERT INTO trust_service.trusted_entities (name, roles, code, ecosystem_id, created_by, updated_by)
+				VALUES ('E2', '[]', 'dup-code', 'eco', 'u', 'u')`)).toMatchObject({ constraint_name: "trusted_entities_code_unique" });
 
 		await sql`INSERT INTO trust_service.dids (did, entity_id, created_by, updated_by)
 			VALUES ('did:web:dup', '00000000-0000-4000-8000-000000000001', 'u', 'u')`;
-		await expect(
-			sql`INSERT INTO trust_service.dids (did, entity_id, created_by, updated_by)
-				VALUES ('did:web:dup', '00000000-0000-4000-8000-000000000001', 'u', 'u')`,
-		).rejects.toMatchObject({ constraint_name: "dids_did_unique" });
+		expect(await failure(sql`INSERT INTO trust_service.dids (did, entity_id, created_by, updated_by)
+				VALUES ('did:web:dup', '00000000-0000-4000-8000-000000000001', 'u', 'u')`)).toMatchObject({ constraint_name: "dids_did_unique" });
 
 		await sql`DELETE FROM trust_service.trusted_entities WHERE code = 'dup-code'`;
 	});
 
 	test("dids and certificates need an existing entity and are deleted with it", async () => {
-		await expect(
-			sql`INSERT INTO trust_service.dids (did, entity_id, created_by, updated_by)
-				VALUES ('did:web:orphan', '00000000-0000-4000-8000-0000000000ff', 'u', 'u')`,
-		).rejects.toMatchObject({ code: "23503" });
+		expect(await failure(sql`INSERT INTO trust_service.dids (did, entity_id, created_by, updated_by)
+				VALUES ('did:web:orphan', '00000000-0000-4000-8000-0000000000ff', 'u', 'u')`)).toMatchObject({ code: "23503" });
 
 		const [e] = await sql<{ id: string }[]>`INSERT INTO trust_service.trusted_entities (name, roles, code, ecosystem_id, created_by, updated_by)
 			VALUES ('E', '[]', 'cascade-code', 'eco', 'u', 'u') RETURNING id`;
