@@ -16,7 +16,7 @@
     "@hono/zod-openapi": "^1.6.4",
     "@trust-service/db": "workspace:*",
     "dotenv": "catalog:",
-    "drizzle-orm": "^0.45.0",
+    "drizzle-orm": "^0.45.4",
     "hono": "^4.13.23",
     "jose": "^6.3.0",
     "zod": "^4.6.7"

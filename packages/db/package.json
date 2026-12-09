@@ -18,14 +18,14 @@
   },
   "devDependencies": {
     "@trust-service/config": "workspace:*",
-    "drizzle-kit": "^0.31.8"
+    "drizzle-kit": "^0.31.11"
   },
   "peerDependencies": {
     "typescript": "^5"
   },
   "dependencies": {
     "dotenv": "catalog:",
-    "drizzle-orm": "^0.45.0",
+    "drizzle-orm": "^0.45.4",
     "postgres": "^3.4.5",
     "zod": "^4.6.7"
   }
