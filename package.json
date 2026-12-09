@@ -1,5 +1,7 @@
 {
   "name": "trust-service",
+  "license": "Apache-2.0",
+  "repository": { "type": "git", "url": "https://github.com/sovio-id/trust-service.git" },
   "private": true,
   "type": "module",
   "workspaces": {
@@ -16,8 +18,6 @@
     "dev": "turbo dev",
     "build": "turbo build",
     "check-types": "turbo check-types",
-    "dev:native": "turbo -F native dev",
-    "dev:web": "turbo -F web dev",
     "dev:server": "turbo -F server dev",
     "db:push": "turbo -F @trust-service/db db:push",
     "db:studio": "turbo -F @trust-service/db db:studio",

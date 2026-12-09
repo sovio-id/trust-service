@@ -1,0 +1,10 @@
+Trust Service
+Copyright 2026 AYANWORKS Technology Solutions Private Limited
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It is designed to run alongside the CREDEBL platform
+(https://github.com/credebl/platform), which is also built and maintained by
+AYANWORKS Technology Solutions Private Limited and licensed under Apache
+License 2.0. The trust list view (packages/db/src/migrate.ts) and the CI stub
+(.github/ci/platform-stub.sql) use the platform's table and column names.
