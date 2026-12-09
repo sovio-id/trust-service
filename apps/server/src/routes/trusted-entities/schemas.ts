@@ -22,7 +22,7 @@ export const TrustedEntitySchema = z.object({
 	code: z.string(),
 	serviceEndpoint: z.string().nullable(),
 	status: StatusSchema,
-	orgId: z.string(),
+	orgId: z.string().nullable(),
 	ecosystemId: z.string(),
 	isExternal: z.boolean(),
 	createdBy: z.string(),

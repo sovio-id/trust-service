@@ -1,0 +1,1 @@
+ALTER TABLE "trust_service"."trusted_entities" ALTER COLUMN "org_id" DROP NOT NULL;
