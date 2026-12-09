@@ -22,15 +22,18 @@
     "db:push": "turbo -F @trust-service/db db:push",
     "db:studio": "turbo -F @trust-service/db db:studio",
     "db:generate": "turbo -F @trust-service/db db:generate",
-    "db:migrate": "turbo -F @trust-service/db db:migrate"
+    "db:migrate": "turbo -F @trust-service/db db:migrate",
+    "lint": "biome check .",
+    "test": "cd apps/server && bun test"
   },
   "dependencies": {
     "dotenv": "^17.2.2",
     "zod": "^4.1.11"
   },
   "devDependencies": {
-    "turbo": "^2.5.4",
-    "@types/bun": "^1.2.6"
+    "@biomejs/biome": "2.6.10",
+    "@types/bun": "^1.2.6",
+    "turbo": "^2.5.4"
   },
   "packageManager": "bun@1.3.3"
 }

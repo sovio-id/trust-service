@@ -1,9 +1,20 @@
 name: CD
 
-# Builds the server image and publishes it to GHCR.
-#   push to main      -> :main, :sha-<short>, :latest
-#   push to develop   -> :develop, :sha-<short>
-#   tag vX.Y.Z        -> :X.Y.Z, :X.Y, :sha-<short>
+# CI -> build & push image to GHCR -> deploy to ECS.
+#   push to develop   -> image :develop, :sha-<short>   -> deploy to `staging`
+#   push to main      -> image :main, :latest, :sha-... -> deploy to `production`
+#   tag vX.Y.Z        -> image :X.Y.Z, :X.Y, :sha-...   (no deploy)
+#
+# The server runs DB migrations on startup (apps/server/src/index.ts), so deploying
+# a new task definition also applies migrations; there is no separate migration step.
+#
+# Deploy configuration lives in GitHub Environments `staging` and `production`:
+#   secret   AWS_ROLE_ARN        IAM role assumed via GitHub OIDC
+#   variable AWS_REGION          e.g. ap-south-1
+#   variable ECS_CLUSTER
+#   variable ECS_SERVICE
+#   variable ECS_TASK_FAMILY     task definition family to clone and update
+#   variable ECS_CONTAINER_NAME  container in that task definition to point at the new image
 on:
   push:
     branches: [main, develop]
@@ -13,6 +24,7 @@ on:
 permissions:
   contents: read
   packages: write
+  id-token: write
 
 concurrency:
   group: cd-${{ github.ref }}
@@ -22,12 +34,20 @@ env:
   IMAGE: ghcr.io/${{ github.repository }}
 
 jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
   publish:
     name: Build and push image
+    needs: ci
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      image: ${{ env.IMAGE }}:sha-${{ steps.short.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
+      - id: short
+        run: echo "sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -42,7 +62,7 @@ jobs:
             type=ref,event=branch
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=sha,prefix=sha-
+            type=sha,prefix=sha-,format=short
             type=raw,value=latest,enable={{is_default_branch}}
       - uses: docker/build-push-action@v6
         with:
@@ -53,11 +73,39 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  # Deploy hook: add your target here (kubectl/helm, ECS, SSH + compose, ...).
-  # Gate it with a GitHub Environment so production needs approval.
-  # deploy:
-  #   needs: publish
-  #   runs-on: ubuntu-latest
-  #   environment: ${{ github.ref == 'refs/heads/main' && 'production' || 'staging' }}
-  #   steps:
-  #     - run: echo "deploy ${{ env.IMAGE }}:sha-${GITHUB_SHA::7}"
+  deploy:
+    name: Deploy to ECS (${{ github.ref == 'refs/heads/main' && 'production' || 'staging' }})
+    needs: publish
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Add required reviewers on the `production` environment to gate prod deploys.
+    environment: ${{ github.ref == 'refs/heads/main' && 'production' || 'staging' }}
+    concurrency:
+      group: deploy-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Fetch current task definition
+        run: |
+          aws ecs describe-task-definition \
+            --task-definition "${{ vars.ECS_TASK_FAMILY }}" \
+            --query taskDefinition > task-definition.json
+      - id: render
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: task-definition.json
+          container-name: ${{ vars.ECS_CONTAINER_NAME }}
+          image: ${{ needs.publish.outputs.image }}
+      - uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.render.outputs.task-definition }}
+          service: ${{ vars.ECS_SERVICE }}
+          cluster: ${{ vars.ECS_CLUSTER }}
+          wait-for-service-stability: true
+          wait-for-minutes: 20
+          # roll back automatically if the new tasks fail health checks (needs the
+          # ECS deployment circuit breaker enabled on the service)

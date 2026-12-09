@@ -1,0 +1,19 @@
+{
+	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+	"files": {
+		"includes": [
+			"**",
+			"!**/node_modules",
+			"!**/dist",
+			"!**/.next",
+			"!**/.turbo",
+			"!packages/db/migrations",
+			"!bts.jsonc",
+			"!**/*.md",
+			"!**/*.css"
+		]
+	},
+	"formatter": { "enabled": false },
+	"assist": { "enabled": false },
+	"linter": { "enabled": true, "rules": { "preset": "recommended" } }
+}
