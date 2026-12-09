@@ -2,16 +2,22 @@
 //   develop -> staging, main -> production (manual approval)
 // The server runs DB migrations on startup, so there is no separate migration step.
 //
-// Jenkins prerequisites (adjust the values in `environment` / `parameters` below):
+// Jenkins prerequisites:
 //   - agent with aws cli v2, jq and curl, and AWS access to the target account
 //     (instance profile or the credentials already configured on the server)
 //   - credential `ghcr-read` (username/password: GitHub user + PAT with read:packages)
 //     used only to check that the image exists in GHCR before deploying
+//   - the TRUST_<ENV>_* environment variables described below
 //   - multibranch pipeline for sovio-id/trust-service triggered by the GitHub webhook
 
+// Per-environment ECS settings come from Jenkins environment variables (Manage Jenkins ->
+// System -> Global properties, or folder-level properties), so nothing environment-specific
+// lives in the repo. Define these for each of STAGING and PRODUCTION:
+//   TRUST_<ENV>_AWS_REGION, TRUST_<ENV>_ECS_CLUSTER, TRUST_<ENV>_ECS_SERVICE,
+//   TRUST_<ENV>_ECS_TASK_FAMILY, TRUST_<ENV>_ECS_CONTAINER
 def targets = [
-  develop: [name: 'staging',    cluster: 'CHANGE_ME', service: 'CHANGE_ME', family: 'CHANGE_ME', container: 'CHANGE_ME', region: 'CHANGE_ME'],
-  main:    [name: 'production', cluster: 'CHANGE_ME', service: 'CHANGE_ME', family: 'CHANGE_ME', container: 'CHANGE_ME', region: 'CHANGE_ME'],
+  develop: [name: 'staging',    prefix: 'TRUST_STAGING'],
+  main:    [name: 'production', prefix: 'TRUST_PRODUCTION'],
 ]
 
 pipeline {
@@ -36,13 +42,14 @@ pipeline {
       when { anyOf { branch 'develop'; branch 'main' } }
       steps {
         script {
-          env.TARGET = targets[env.BRANCH_NAME].name
           def t = targets[env.BRANCH_NAME]
-          env.ECS_CLUSTER = t.cluster
-          env.ECS_SERVICE = t.service
-          env.ECS_TASK_FAMILY = t.family
-          env.ECS_CONTAINER = t.container
-          env.AWS_REGION = t.region
+          env.TARGET = t.name
+          def missing = []
+          ['AWS_REGION', 'ECS_CLUSTER', 'ECS_SERVICE', 'ECS_TASK_FAMILY', 'ECS_CONTAINER'].each { k ->
+            def v = env["${t.prefix}_${k}"]
+            if (!v) { missing << "${t.prefix}_${k}" } else { env[k] = v }
+          }
+          if (missing) { error "Missing Jenkins environment variables: ${missing.join(', ')}" }
           def sha = sh(script: 'git rev-parse --short=7 HEAD', returnStdout: true).trim()
           env.DEPLOY_TAG = params.IMAGE_TAG?.trim() ? params.IMAGE_TAG.trim() : "sha-${sha}"
           echo "Deploying ${env.IMAGE_REPO}:${env.DEPLOY_TAG} to ${env.TARGET}"
