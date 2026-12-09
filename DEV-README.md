@@ -64,13 +64,13 @@ POST /api/trusted-entities?ecosystemId={ecosystemId}
 
 #### 3.4.3 Get All Trusted Entities
 
-Retrieves a paginated list of all trusted entities registered within a given ecosystem.
+Retrieves the list of all trusted entities registered within a given ecosystem.
 > **Role required:** Ecosystem Lead and Member
 
 **Endpoint**
 
 ```
-GET /api/trusted-entities?ecosystemId={ecosystemId}&pageNumber=1&pageSize=10
+GET /api/trusted-entities?ecosystemId={ecosystemId}
 ```
 
 **Query Parameters**
@@ -78,8 +78,6 @@ GET /api/trusted-entities?ecosystemId={ecosystemId}&pageNumber=1&pageSize=10
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `ecosystemId` | UUID | Yes | The unique identifier of the ecosystem |
-| `pageNumber` | integer | No | The page number to retrieve (default: `1`) |
-| `pageSize` | integer | No | The number of records per page (default: `10`) |
 
 ---
 
@@ -288,7 +286,7 @@ curl -X 'GET'   '{baseUrl}/api/x509-certificates?ecosystemId={ecosystemId}'   -H
 
 ##### 3.4.7.4 Get All Certificates for an Entity
 
-Retrieves all X.509 certificates associated with a specific trusted entity within an ecosystem. Results are paginated. This endpoint is used to inspect the certificates that back a particular trusted entity's identity.
+Retrieves all X.509 certificates associated with a specific trusted entity within an ecosystem. This endpoint is used to inspect the certificates that back a particular trusted entity's identity.
 
 > **Role required:** Ecosystem Lead and Member
 

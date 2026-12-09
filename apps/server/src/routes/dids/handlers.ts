@@ -27,8 +27,15 @@ export async function addDidHandler(c: any) {
 	}
 
 	const user = (c as any).get("user") as AuthUser;
-	const newDid = await insertDid({ ...body, createdBy: user.id, updatedBy: user.id });
-	return c.json(newDid, 201);
+	try {
+		const newDid = await insertDid({ ...body, createdBy: user.id, updatedBy: user.id });
+		return c.json(newDid, 201);
+	} catch (err: any) {
+		if (err?.code === "23505" || err?.cause?.code === "23505") {
+			return c.json({ error: `DID '${body.did}' is already registered` }, 409);
+		}
+		throw err;
+	}
 }
 
 export async function getAllHandler(c: any) {

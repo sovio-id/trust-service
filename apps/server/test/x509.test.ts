@@ -109,8 +109,12 @@ describe.skipIf(!dbEnabled)("x509 certificate routes", () => {
 			const fromToken = (await (await get(user)).json()) as { certificateData: string }[];
 			expect(fromToken.map((c) => c.certificateData)).toEqual([VALID_CERT_1]);
 
-			const explicit = (await (await get(user, `?ecosystemIds=${ECO_B}`)).json()) as { certificateData: string }[];
-			expect(explicit.map((c) => c.certificateData)).toEqual([VALID_CERT_2]);
+			const own = (await (await get(user, `?ecosystemIds=${ECO_A}`)).json()) as { certificateData: string }[];
+			expect(own.map((c) => c.certificateData)).toEqual([VALID_CERT_1]);
+
+			// an ecosystem the caller is not a member of is refused, not silently returned
+			expect((await get(user, `?ecosystemIds=${ECO_B}`)).status).toBe(403);
+			expect((await get(user, `?ecosystemIds=${ECO_A},${ECO_B}`)).status).toBe(403);
 
 			expect((await get(makeUser())).status).toBe(400);
 		});
@@ -157,7 +161,7 @@ describe.skipIf(!dbEnabled)("x509 certificate routes", () => {
 			expect(await res.json()).toMatchObject({ status: "inactive", updatedBy: "user-1" });
 		});
 
-		test("PUT replaces the certificate when given PEM", async () => {
+		test("PUT replaces the certificate when given PEM (stored as bare base64)", async () => {
 			const e = await seedEntity(ECO_A);
 			const cert = await seedCert(e.id, VALID_CERT_1);
 			const res = await api().request(
@@ -165,7 +169,7 @@ describe.skipIf(!dbEnabled)("x509 certificate routes", () => {
 				json({ certificateData: toPem(VALID_CERT_2) }, "PUT"),
 			);
 			expect(res.status).toBe(200);
-			expect(((await res.json()) as { certificateData: string }).certificateData).toBe(toPem(VALID_CERT_2));
+			expect(((await res.json()) as { certificateData: string }).certificateData).toBe(VALID_CERT_2);
 		});
 
 		test("PUT accepts the same base64 DER format that POST accepts", async () => {

@@ -1,31 +1,30 @@
-import { X509Certificate } from "node:crypto";
 import db, { schema, sqlClient } from "@trust-service/db";
-import { eq, and, asc, count, gt, inArray } from "drizzle-orm";
+import { eq, and, asc, count, gt, inArray, ne, sql } from "drizzle-orm";
 import type { AuthUser } from "../../auth/types";
+import { isEcosystemMember } from "../../auth/roles";
 import { TOKEN_TYPE, detectTokenType } from "../../auth/org-access";
+import { normaliseCertificate, parseCertificate } from "./certificate";
 
-/**
- * Expiry (notAfter) of a certificate given as base64 DER (what POST stores) or as a PEM block.
- * Throws if it cannot be parsed.
- */
-function parseCertExpiry(certificateData: string): Date {
-	const trimmed = certificateData.trim();
-	const pem = trimmed.includes("-----BEGIN CERTIFICATE-----")
-		? trimmed
-		: `-----BEGIN CERTIFICATE-----\n${trimmed.replace(/\s+/g, "").match(/.{1,64}/g)?.join("\n")}\n-----END CERTIFICATE-----`;
-	return new Date(new X509Certificate(pem).validTo);
-}
+/** SQL for the stored certificate with all whitespace removed (older rows may be line-wrapped). */
+const storedCertificate = sql`regexp_replace(${schema.x509Certificates.certificateData}, '\\s', '', 'g')`;
+
+/** A certificate is trusted only while it and its entity are active and it has not expired. */
+const trustedNow = () =>
+	and(
+		eq(schema.x509Certificates.status, "active"),
+		eq(schema.trustedEntities.status, "active"),
+		gt(schema.x509Certificates.expiresAt, new Date()),
+	);
 
 export async function addCertHandler(c: any) {
 	const { ecosystemId } = c.req.valid("query");
 	const body = c.req.valid("json");
 
-	let expiresAt: Date;
-	try {
-		expiresAt = parseCertExpiry(body.certificateData);
-	} catch {
-		return c.json({ error: "Invalid X.509 certificate. Unable to decode the provided PEM data." }, 400);
+	const parsed = parseCertificate(body.certificateData);
+	if (!parsed) {
+		return c.json({ error: "Invalid X.509 certificate. Unable to decode the provided certificate data." }, 400);
 	}
+	const { certificateData, expiresAt } = parsed;
 
 	if (expiresAt <= new Date()) {
 		return c.json({ error: "Certificate has expired" }, 400);
@@ -45,10 +44,19 @@ export async function addCertHandler(c: any) {
 		return c.json({ error: "Entity not found in this ecosystem" }, 404);
 	}
 
+	const [existing] = await db
+		.select({ id: schema.x509Certificates.id })
+		.from(schema.x509Certificates)
+		.where(sql`${storedCertificate} = ${certificateData}`)
+		.limit(1);
+	if (existing) {
+		return c.json({ error: "This certificate is already registered" }, 409);
+	}
+
 	const user = (c as any).get("user") as AuthUser;
 	const [newCert] = await db
 		.insert(schema.x509Certificates)
-		.values({ ...body, expiresAt, createdBy: user.id, updatedBy: user.id })
+		.values({ ...body, certificateData, expiresAt, createdBy: user.id, updatedBy: user.id })
 		.returning();
 	return c.json(newCert, 201);
 }
@@ -149,22 +157,32 @@ export async function updateHandler(c: any) {
 	}
 
 	let expiresAt: Date | undefined;
+	let certificateData: string | undefined;
 	if (body.certificateData) {
-		try {
-			expiresAt = parseCertExpiry(body.certificateData);
-		} catch {
-			return c.json({ error: "Invalid X.509 certificate. Unable to decode the provided PEM data." }, 400);
+		const parsed = parseCertificate(body.certificateData);
+		if (!parsed) {
+			return c.json({ error: "Invalid X.509 certificate. Unable to decode the provided certificate data." }, 400);
 		}
+		({ certificateData, expiresAt } = parsed);
 
 		if (expiresAt <= new Date()) {
 			return c.json({ error: "Certificate has expired" }, 400);
+		}
+
+		const [duplicate] = await db
+			.select({ id: schema.x509Certificates.id })
+			.from(schema.x509Certificates)
+			.where(and(sql`${storedCertificate} = ${certificateData}`, ne(schema.x509Certificates.id, id)))
+			.limit(1);
+		if (duplicate) {
+			return c.json({ error: "This certificate is already registered" }, 409);
 		}
 	}
 
 	const user = (c as any).get("user") as AuthUser;
 	const [updatedCert] = await db
 		.update(schema.x509Certificates)
-		.set({ ...body, ...(expiresAt && { expiresAt }), updatedAt: new Date(), updatedBy: user.id })
+		.set({ ...body, ...(certificateData && { certificateData }), ...(expiresAt && { expiresAt }), updatedAt: new Date(), updatedBy: user.id })
 		.where(eq(schema.x509Certificates.id, id))
 		.returning();
 
@@ -197,6 +215,13 @@ export async function getByEcosystemIdsHandler(c: any) {
 
 	if (ecosystemIds) {
 		ids = ecosystemIds.split(",").map((id: string) => id.trim()).filter(Boolean);
+		const notAllowed = ids.filter((id) => !isEcosystemMember(user, id));
+		if (notAllowed.length > 0) {
+			return c.json(
+				{ error: "Access denied", message: `You must be a member of ecosystem '${notAllowed[0]}' to read its certificates` },
+				403
+			);
+		}
 	} else {
 		ids = Object.values(user.ecosystemAccess).flatMap((orgAccess) => [
 			...orgAccess.ecosystem_role.lead,
@@ -283,8 +308,9 @@ async function matchLeafCertInEcosystems(leafCert: string, ecosystemIds: string[
 		.innerJoin(schema.trustedEntities, eq(schema.x509Certificates.entityId, schema.trustedEntities.id))
 		.where(
 			and(
-				eq(schema.x509Certificates.certificateData, leafCert),
-				inArray(schema.trustedEntities.ecosystemId, ecosystemIds)
+				sql`${storedCertificate} = ${normaliseCertificate(leafCert)}`,
+				inArray(schema.trustedEntities.ecosystemId, ecosystemIds),
+				trustedNow()
 			)
 		)
 		.limit(1);
@@ -297,7 +323,6 @@ export async function matchCertsHandler(c: any) {
 	const leafCert = x509[0];
 
 	const tokenType = detectTokenType(user);
-	console.log("Detected token type:", tokenType);
 
 	if (tokenType === TOKEN_TYPE.USER) {
 		return c.json({ error: "User tokens are not permitted for this endpoint" }, 401);
@@ -343,27 +368,15 @@ export async function matchCertsHandler(c: any) {
 export async function verifyCertHandler(c: any) {
 	const { certificateData, ecosystemIds } = c.req.valid("json");
 
-	let certificates: { id: string }[];
+	const wanted = normaliseCertificate(certificateData);
+	const scope = ecosystemIds && ecosystemIds.length > 0 ? inArray(schema.trustedEntities.ecosystemId, ecosystemIds) : undefined;
 
-	if (ecosystemIds && ecosystemIds.length > 0) {
-		certificates = await db
-			.select({ id: schema.x509Certificates.id })
-			.from(schema.x509Certificates)
-			.innerJoin(schema.trustedEntities, eq(schema.x509Certificates.entityId, schema.trustedEntities.id))
-			.where(
-				and(
-					eq(schema.x509Certificates.certificateData, certificateData),
-					inArray(schema.trustedEntities.ecosystemId, ecosystemIds)
-				)
-			)
-			.limit(1);
-	} else {
-		certificates = await db
-			.select({ id: schema.x509Certificates.id })
-			.from(schema.x509Certificates)
-			.where(eq(schema.x509Certificates.certificateData, certificateData))
-			.limit(1);
-	}
+	const certificates = await db
+		.select({ id: schema.x509Certificates.id })
+		.from(schema.x509Certificates)
+		.innerJoin(schema.trustedEntities, eq(schema.x509Certificates.entityId, schema.trustedEntities.id))
+		.where(and(sql`${storedCertificate} = ${wanted}`, scope, trustedNow()))
+		.limit(1);
 
 	return c.json({ verified: certificates.length > 0 });
 }
