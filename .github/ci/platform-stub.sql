@@ -36,3 +36,8 @@ CREATE TABLE IF NOT EXISTS public.ecosystem_orgs (
   "ecosystemRoleId" uuid,
   status text
 );
+CREATE TABLE IF NOT EXISTS public.org_agents (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  "orgId" uuid,
+  "tenantId" text
+);
