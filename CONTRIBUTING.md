@@ -16,14 +16,14 @@ bun run check-types
 bun run build
 ```
 
-The x509 and DID route tests run against a real Postgres and are skipped unless `TEST_DATABASE_URL` is set. Use a throwaway local database (the tests truncate its tables, and refuse any host other than localhost):
+The x509 and DID route tests and the migration tests run against a real Postgres and are skipped unless `TEST_DATABASE_URL` is set. Use a throwaway local server: the route tests truncate its tables, the migration tests create and drop their own databases on it, and both refuse any host other than localhost:
 
 ```bash
 docker run -d --name trust-test-db -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=trust_service_test -p 55432:5432 postgres:16-alpine
 TEST_DATABASE_URL=postgres://postgres:postgres@localhost:55432/trust_service_test bun test
 ```
 
-The tests create stand-in CREDEBL tables from `.github/ci/platform-stub.sql` and run the real migrations before the first test.
+The tests create stand-in CREDEBL tables from `.github/ci/platform-stub.sql` and run the real migrations before the first test. One migration test also fails if `packages/db/src/schema` changed without a matching migration: run `bun run db:generate` and commit the result.
 
 ## Making a change
 
