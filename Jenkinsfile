@@ -5,8 +5,6 @@
 // Jenkins prerequisites:
 //   - agent with aws cli v2, jq and curl, and AWS access to the target account
 //     (instance profile or the credentials already configured on the server)
-//   - credential `ghcr-read` (username/password: GitHub user + PAT with read:packages)
-//     used only to check that the image exists in GHCR before deploying
 //   - the TRUST_<ENV>_* environment variables described below
 //   - multibranch pipeline for sovio-id/trust-service triggered by the GitHub webhook
 
@@ -60,22 +58,21 @@ pipeline {
     stage('Wait for image in GHCR') {
       when { anyOf { branch 'develop'; branch 'main' } }
       steps {
-        withCredentials([usernamePassword(credentialsId: 'ghcr-read', usernameVariable: 'GH_USER', passwordVariable: 'GH_TOKEN')]) {
-          // GitHub Actions builds the image in parallel; poll up to ~15 min.
-          sh '''
-            set -eu
-            bearer=$(printf '%s' "$GH_TOKEN" | base64 | tr -d '\\n')
-            for i in $(seq 1 30); do
-              code=$(curl -s -o /dev/null -w '%{http_code}' \
-                -H "Authorization: Bearer $bearer" \
-                -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.manifest.v1+json' \
-                "https://ghcr.io/v2/sovio-id/trust-service/manifests/$DEPLOY_TAG")
-              [ "$code" = 200 ] && { echo "image $DEPLOY_TAG found"; exit 0; }
-              echo "image not there yet (HTTP $code), retry $i/30"; sleep 30
-            done
-            echo "image $DEPLOY_TAG never appeared in GHCR" >&2; exit 1
-          '''
-        }
+        // The package is public, so an anonymous pull token is enough to check that the image exists.
+        // GitHub Actions builds the image in parallel; poll up to ~15 min.
+        sh '''
+          set -eu
+          for i in $(seq 1 30); do
+            token=$(curl -fsS "https://ghcr.io/token?scope=repository:sovio-id/trust-service:pull" | jq -r .token)
+            code=$(curl -s -o /dev/null -w '%{http_code}' \
+              -H "Authorization: Bearer $token" \
+              -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.manifest.v1+json' \
+              "https://ghcr.io/v2/sovio-id/trust-service/manifests/$DEPLOY_TAG")
+            [ "$code" = 200 ] && { echo "image $DEPLOY_TAG found"; exit 0; }
+            echo "image not there yet (HTTP $code), retry $i/30"; sleep 30
+          done
+          echo "image $DEPLOY_TAG never appeared in GHCR" >&2; exit 1
+        '''
       }
     }
 
