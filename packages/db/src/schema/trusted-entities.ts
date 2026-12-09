@@ -15,7 +15,7 @@ export const trustedEntities = trustServiceSchema.table("trusted_entities", {
 	code: text("code").notNull().unique(),
 	serviceEndpoint: text("service_endpoint"),
 	status: text("status", { enum: statusEnum }).notNull().default("active"),
-	orgId: text("org_id").notNull(),
+	orgId: text("org_id"),
 	ecosystemId: text("ecosystem_id").notNull(),
 	isExternal: boolean("is_external").notNull().default(false),
 	createdBy: text("created_by").notNull(),
