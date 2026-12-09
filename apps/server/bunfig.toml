@@ -1,0 +1,3 @@
+[test]
+# tsc -b also emits compiled copies of the tests into dist/; do not run those
+pathIgnorePatterns = ["**/dist/**"]
