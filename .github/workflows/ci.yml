@@ -1,8 +1,8 @@
 name: CI
 
+# Pushes to main/develop get CI through cd.yml (which calls this workflow), so there is
+# no push trigger here; it would run CI twice for the same commit.
 on:
-  push:
-    branches: [main, develop]
   pull_request:
   workflow_call:
 
