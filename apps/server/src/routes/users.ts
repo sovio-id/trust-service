@@ -1,6 +1,7 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { sqlClient } from "@trust-service/db";
 import type { AuthUser } from "../auth/types";
+import { isEcosystemMember } from "../auth/roles";
 
 const app = new OpenAPIHono();
 
@@ -192,6 +193,7 @@ const getOrgsByEcosystemRoute = createRoute({
 			},
 			description: "Organisations retrieved successfully",
 		},
+		403: { description: "Caller is not a member of the ecosystem" },
 	},
 });
 
@@ -206,6 +208,10 @@ interface EcosystemOrgRow {
 
 app.openapi(getOrgsByEcosystemRoute, async (c) => {
 	const { ecosystemId } = c.req.valid("param");
+	const user = (c as any).get("user") as AuthUser;
+	if (!isEcosystemMember(user, ecosystemId)) {
+		return c.json({ error: "Access denied", message: "You must be a member of this ecosystem" }, 403);
+	}
 
 	const rows = await sqlClient<EcosystemOrgRow[]>`
 		SELECT

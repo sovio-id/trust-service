@@ -73,21 +73,21 @@ export async function deleteDid(id: string) {
 	await db.delete(schema.dids).where(eq(schema.dids.id, id));
 }
 
-export async function checkDidExists(did: string, ecosystemId?: string) {
-	if (ecosystemId) {
-		const [result] = await db
-			.select({ id: schema.dids.id })
-			.from(schema.dids)
-			.innerJoin(schema.trustedEntities, eq(schema.dids.entityId, schema.trustedEntities.id))
-			.where(and(eq(schema.dids.did, did), eq(schema.trustedEntities.ecosystemId, ecosystemId)))
-			.limit(1);
-		return result ?? null;
-	}
+/** A DID is trusted only while both the DID and its entity are active. */
+const trustedDid = and(eq(schema.dids.status, "active"), eq(schema.trustedEntities.status, "active"));
 
+export async function checkDidExists(did: string, ecosystemId?: string) {
 	const [result] = await db
 		.select({ id: schema.dids.id })
 		.from(schema.dids)
-		.where(eq(schema.dids.did, did))
+		.innerJoin(schema.trustedEntities, eq(schema.dids.entityId, schema.trustedEntities.id))
+		.where(
+			and(
+				eq(schema.dids.did, did),
+				trustedDid,
+				ecosystemId ? eq(schema.trustedEntities.ecosystemId, ecosystemId) : undefined
+			)
+		)
 		.limit(1);
 	return result ?? null;
 }
@@ -116,7 +116,7 @@ export async function findDidInEcosystems(did: string, ecosystemIds: string[]) {
 		.select({ id: schema.dids.id })
 		.from(schema.dids)
 		.innerJoin(schema.trustedEntities, eq(schema.dids.entityId, schema.trustedEntities.id))
-		.where(and(eq(schema.dids.did, did), inArray(schema.trustedEntities.ecosystemId, ecosystemIds)))
+		.where(and(eq(schema.dids.did, did), trustedDid, inArray(schema.trustedEntities.ecosystemId, ecosystemIds)))
 		.limit(1);
 	return result ?? null;
 }
