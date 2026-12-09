@@ -4,23 +4,25 @@ import { eq, and, asc, count, gt, inArray } from "drizzle-orm";
 import type { AuthUser } from "../../auth/types";
 import { TOKEN_TYPE, detectTokenType } from "../../auth/org-access";
 
+/**
+ * Expiry (notAfter) of a certificate given as base64 DER (what POST stores) or as a PEM block.
+ * Throws if it cannot be parsed.
+ */
+function parseCertExpiry(certificateData: string): Date {
+	const trimmed = certificateData.trim();
+	const pem = trimmed.includes("-----BEGIN CERTIFICATE-----")
+		? trimmed
+		: `-----BEGIN CERTIFICATE-----\n${trimmed.replace(/\s+/g, "").match(/.{1,64}/g)?.join("\n")}\n-----END CERTIFICATE-----`;
+	return new Date(new X509Certificate(pem).validTo);
+}
+
 export async function addCertHandler(c: any) {
 	const { ecosystemId } = c.req.valid("query");
 	const body = c.req.valid("json");
 
 	let expiresAt: Date;
 	try {
-		console.log("Parsing certificate data to extract expiration date...", body.certificateData);
-		const base64 = body.certificateData;
-
-		const pem = `-----BEGIN CERTIFICATE-----
-${base64.match(/.{1,64}/g)?.join("\n")}
------END CERTIFICATE-----`;
-
-		const cert = new X509Certificate(pem);
-
-		// const cert = new X509Certificate(body.certificateData);
-		expiresAt = new Date(cert.validTo);
+		expiresAt = parseCertExpiry(body.certificateData);
 	} catch {
 		return c.json({ error: "Invalid X.509 certificate. Unable to decode the provided PEM data." }, 400);
 	}
@@ -149,8 +151,7 @@ export async function updateHandler(c: any) {
 	let expiresAt: Date | undefined;
 	if (body.certificateData) {
 		try {
-			const cert = new X509Certificate(body.certificateData);
-			expiresAt = new Date(cert.validTo);
+			expiresAt = parseCertExpiry(body.certificateData);
 		} catch {
 			return c.json({ error: "Invalid X.509 certificate. Unable to decode the provided PEM data." }, 400);
 		}
