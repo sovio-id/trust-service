@@ -8,7 +8,7 @@ A service that keeps the list of trusted entities, DIDs and X.509 certificates f
 
 - **Trusted entities** (issuers, verifiers, holders, endorsers), internal to a CREDEBL organisation or external, each with a unique code and a service endpoint for discovery.
 - **X.509 certificates** per entity, with a public trust list (`GET /api/x509-certificates/trust-list`) of the active, unexpired certificates of active entities. Agents point `TRUST_LIST_URL` at it.
-- **DIDs** per entity, with a public check (`GET /api/dids/check`) and verification.
+- **DIDs** per entity, with a public DID trust list (`GET /api/dids/trust-list`), a public check (`GET /api/dids/check`) and verification. DIDs follow the W3C DID Core syntax, percent-encoded characters included (`did:web:localhost%3A8443`).
 - **Ecosystem roles**: only an ecosystem lead can change an ecosystem's trust data; members can read it.
 - **OpenAPI** documentation at `/docs` and `/openapi.json`.
 
@@ -59,10 +59,12 @@ Full reference with request bodies: [`DEV-README.md`](DEV-README.md) and Swagger
 |---|---|
 | Trusted entities | `POST/GET /trusted-entities`, `GET/PUT/DELETE /trusted-entities/{id}`, `GET /trusted-entities/code/{code}` |
 | X.509 certificates | `POST/GET /x509-certificates`, `GET/PUT/DELETE /x509-certificates/{id}`, `GET /x509-certificates/entity/{entityId}`, `POST /x509-certificates/validate`, `POST /x509-certificates/verify`, **`GET /x509-certificates/trust-list`** (public) |
-| DIDs | `POST/GET /dids`, `GET/PUT/DELETE /dids/{id}`, `GET /dids/entity/{entityId}`, `POST /dids/verify`, `GET /dids/check` (public) |
+| DIDs | `POST/GET /dids`, `GET/PUT/DELETE /dids/{id}`, `GET /dids/entity/{entityId}`, `POST /dids/verify`, `GET /dids/check` (public), **`GET /dids/trust-list`** (public) |
 | Users | `GET /users/orgs-ecosystems`, `GET /users/ecosystem/{ecosystemId}/orgs` |
 
 Reads and writes take `?ecosystemId=<id>`; writes need the ecosystem lead.
+
+A DID passed in a query string (`GET /dids/check?did=...`) must be URL-encoded as a query value, so a `%` in the DID is sent as `%25`: `did:web:localhost%3A8443` is sent as `?did=did%3Aweb%3Alocalhost%253A8443` (what `encodeURIComponent` produces). An unescaped `%3A` would decode to `:` and name a different DID.
 
 ## Development
 

@@ -382,7 +382,7 @@ Issuer and verifier agents query the trust list to confirm that a counterpart en
 
 ```
 Trust Service
-(Entities + X.509 Certificates)
+(Entities + X.509 Certificates + DIDs)
           │
           ├──▶ Wallet / Holder      (trust list integration)
           ├──▶ Issuer agent         (trust list integration)
@@ -396,15 +396,42 @@ A public, rate-limited (60 requests per minute per IP) endpoint that returns the
 curl 'https://<trust-service-host>/api/x509-certificates/trust-list?ecosystemId=<ecosystem-id>'
 ```
 
+**DID trust list URL (`GET /api/dids/trust-list`)**
+The DID counterpart of the certificate trust list: public, rate-limited like it (60 requests per minute per IP), and returning a JSON array of DID strings. Only DIDs that are `active` and owned by an `active` trusted entity are included; each DID appears once. Pass `?ecosystemId=<id>` to scope the list to one ecosystem; without it, all ecosystems are included. Agents can fetch it instead of calling `GET /api/dids/check` once per DID.
+
+```bash
+curl 'https://<trust-service-host>/api/dids/trust-list?ecosystemId=<ecosystem-id>'
+# ["did:web:issuer.example.com","did:web:localhost%3A8443"]
+```
+
+**DID syntax and query encoding**
+DIDs are validated against the W3C DID Core syntax: `did:<method>:<method-specific-id>`, where the method name is lower-case letters and digits and the method-specific id is made of `A-Z a-z 0-9 . - _` and percent-encoded octets (`%` followed by two hex digits), in segments separated by `:` (the last one not empty). A bare `%`, or `%` not followed by two hex digits, is rejected. Percent-encoded octets are stored and compared with upper-case hex digits, so `did:web:localhost%3a8443` and `did:web:localhost%3A8443` are the same DID; nothing is decoded, so `%3A` and `:` stay different.
+
+`GET /api/dids/check` takes the DID in the query string, so it must be URL-encoded as a query value (`encodeURIComponent`): a `%` in the DID is sent as `%25`.
+
+```bash
+# DID: did:web:localhost%3A8443
+curl 'https://<trust-service-host>/api/dids/check?did=did%3Aweb%3Alocalhost%253A8443'
+# {"exists":true}
+```
+
+Sending `?did=did:web:localhost%3A8443` instead checks `did:web:localhost:8443`, a different DID. `POST /api/dids` and `POST /api/dids/verify` take the DID in a JSON body, which needs no extra encoding.
+
 Ecosystem members may also directly read the trust list — including the full entity registry and associated X.509 certificates — for any ecosystem they belong to.
 
 ---
 
-#### 3.4.10 Future: DID-Based Trust
+#### 3.4.10 DID-Based Trust
 
-> **Status: Not yet fully implemented — planned for future consideration.**
+DIDs registered for a trusted entity can be used as a trust anchor alongside X.509 certificates:
 
-The platform is designed with extensibility in mind. Groundwork is already in place to support the use of **DIDs (Decentralized Identifiers)** as an additional trust mechanism. In the future, trust relationships will also be establishable based on whether an entity's DID is present in the ecosystem's trust list — complementing the existing X.509-based approach.
+| Endpoint | Access | Purpose |
+|---|---|---|
+| `GET /api/dids/trust-list?ecosystemId=<id>` | Public, 60/min per IP | All trusted DIDs (active DID, active entity) as a JSON array of strings |
+| `GET /api/dids/check?did=<url-encoded DID>&ecosystemId=<id>` | Public, 30/min per IP | `{ "exists": boolean }` for one DID |
+| `POST /api/dids/verify` | Client-credentials or trust-service token | `{ "verified": boolean }` for one DID across the caller's ecosystems |
+
+See 3.4.9 for the DID syntax and how to encode a DID in a query string. How agents act on a trusted DID (which credential operations it allows) is up to the agent.
 
 ---
 

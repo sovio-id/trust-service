@@ -1,5 +1,5 @@
 import db, { schema, sqlClient } from "@trust-service/db";
-import { eq, and, inArray, type SQL } from "drizzle-orm";
+import { eq, and, asc, inArray, type SQL } from "drizzle-orm";
 
 type NewDid = typeof schema.dids.$inferInsert;
 
@@ -90,6 +90,17 @@ export async function checkDidExists(did: string, ecosystemId?: string) {
 		)
 		.limit(1);
 	return result ?? null;
+}
+
+/** DIDs for the public trust list: trusted (active DID, active entity), oldest first. */
+export async function findTrustedDids(ecosystemId?: string) {
+	const rows = await db
+		.select({ did: schema.dids.did })
+		.from(schema.dids)
+		.innerJoin(schema.trustedEntities, eq(schema.dids.entityId, schema.trustedEntities.id))
+		.where(and(trustedDid, ecosystemId ? eq(schema.trustedEntities.ecosystemId, ecosystemId) : undefined))
+		.orderBy(asc(schema.dids.createdAt));
+	return rows.map((row) => row.did);
 }
 
 export async function findOrgIdByTenantId(tenantId: string) {

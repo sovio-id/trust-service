@@ -13,13 +13,16 @@ import {
 	findEcosystemIdsByOrgId,
 	findEntityInEcosystem,
 	findOrgIdByTenantId,
+	findTrustedDids,
 	insertDid,
 	updateDid,
 } from "./repository";
+import { normalizeDid } from "./schemas";
 
 export async function addDidHandler(c: any) {
 	const { ecosystemId } = c.req.valid("query");
-	const body = c.req.valid("json");
+	const input = c.req.valid("json");
+	const body = { ...input, did: normalizeDid(input.did) };
 
 	const entity = await findEntityInEcosystem(body.entityId, ecosystemId);
 	if (!entity) {
@@ -66,7 +69,7 @@ export async function getByEntityIdHandler(c: any) {
 
 	const conditions = [eq(schema.dids.entityId, entityId)];
 	if (id) conditions.push(eq(schema.dids.id, id));
-	if (did) conditions.push(eq(schema.dids.did, did));
+	if (did) conditions.push(eq(schema.dids.did, normalizeDid(did)));
 	if (status) conditions.push(eq(schema.dids.status, status));
 
 	const dids = await findDidsByEntityId(conditions);
@@ -76,7 +79,8 @@ export async function getByEntityIdHandler(c: any) {
 export async function updateHandler(c: any) {
 	const { id } = c.req.valid("param");
 	const { ecosystemId } = c.req.valid("query");
-	const body = c.req.valid("json");
+	const input = c.req.valid("json");
+	const body = input.did === undefined ? input : { ...input, did: normalizeDid(input.did) };
 
 	const existing = await findDidInEcosystem(id, ecosystemId);
 	if (!existing) {
@@ -84,8 +88,15 @@ export async function updateHandler(c: any) {
 	}
 
 	const user = (c as any).get("user") as AuthUser;
-	const updated = await updateDid(id, { ...body, updatedBy: user.id });
-	return c.json(updated);
+	try {
+		const updated = await updateDid(id, { ...body, updatedBy: user.id });
+		return c.json(updated);
+	} catch (err: any) {
+		if (err?.code === "23505" || err?.cause?.code === "23505") {
+			return c.json({ error: `DID '${body.did}' is already registered` }, 409);
+		}
+		throw err;
+	}
 }
 
 export async function deleteHandler(c: any) {
@@ -103,7 +114,7 @@ export async function deleteHandler(c: any) {
 
 export async function checkDidHandler(c: any) {
 	const { did, ecosystemId } = c.req.valid("query");
-	const result = await checkDidExists(did, ecosystemId);
+	const result = await checkDidExists(normalizeDid(did), ecosystemId);
 	return c.json({ exists: result !== null });
 }
 
@@ -141,6 +152,12 @@ export async function verifyDidHandler(c: any) {
 		return c.json({ verified: false });
 	}
 
-	const match = await findDidInEcosystems(did, ecosystemIds);
+	const match = await findDidInEcosystems(normalizeDid(did), ecosystemIds);
 	return c.json({ verified: match !== null });
+}
+
+export async function trustListHandler(c: any) {
+	const { ecosystemId } = c.req.valid("query");
+	const dids = await findTrustedDids(ecosystemId);
+	return c.json([...new Set(dids)]);
 }

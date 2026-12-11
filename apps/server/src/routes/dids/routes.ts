@@ -147,6 +147,37 @@ export const checkDidRoute = createRoute({
 	},
 });
 
+export const trustListRoute = createRoute({
+	method: "get",
+	path: "/trust-list",
+	tags: ["DIDs"],
+	summary: "Get the DID trust list",
+	description:
+		"Public endpoint returning the DID trust list as a JSON array of DID strings, the DID counterpart of " +
+		"GET /api/x509-certificates/trust-list for wallet and verifier agents. " +
+		"Only DIDs that are active and belong to an active trusted entity are included. " +
+		"If ecosystemId is provided, the list is scoped to that ecosystem; otherwise all ecosystems are included.",
+	request: {
+		query: z.object({
+			ecosystemId: z.string().min(1).optional().openapi({
+				param: { name: "ecosystemId", in: "query" },
+				example: "8daf616f-d795-49bd-b5c1-f6e400c406af",
+			}),
+		}),
+	},
+	responses: {
+		200: {
+			content: {
+				"application/json": {
+					schema: z.array(z.string()).openapi({ example: ["did:web:issuer.example.com", "did:web:localhost%3A8443"] }),
+				},
+			},
+			description: "DIDs, as stored (percent-encoded octets kept as they are)",
+		},
+		429: { description: "Too many requests - Rate limit exceeded" },
+	},
+});
+
 export const verifyDidRoute = createRoute({
 	method: "post",
 	path: "/verify",

@@ -25,7 +25,7 @@ app.use(
 	}),
 );
 
-app.use("/api/*", except(["/api/dids/check", "/api/x509-certificates/trust-list"], jwtAuth));
+app.use("/api/*", except(["/api/dids/check", "/api/dids/trust-list", "/api/x509-certificates/trust-list"], jwtAuth));
 
 app.get("/", (c) => {
 	return c.text("Trust Service API - Visit /docs for API documentation");

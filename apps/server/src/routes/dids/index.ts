@@ -9,6 +9,7 @@ import {
 	getAllRoute,
 	getByEntityIdRoute,
 	getByIdRoute,
+	trustListRoute,
 	updateRoute,
 	verifyDidRoute,
 } from "./routes";
@@ -19,11 +20,17 @@ import {
 	getAllHandler,
 	getByEntityIdHandler,
 	getByIdHandler,
+	trustListHandler,
 	updateHandler,
 	verifyDidHandler,
 } from "./handlers";
 
 const app = new OpenAPIHono();
+
+// Register static paths BEFORE dynamic /{id} routes to prevent pattern conflicts
+// Public endpoint (no JWT, see index.ts) — rate limited by IP like the certificate trust list
+app.use(trustListRoute.getRoutingPath(), ipRateLimit(RATE_LIMIT.TRUST_LIST));
+app.openapi(trustListRoute, trustListHandler);
 
 // Public endpoint — rate limited by IP (30 requests per minute)
 app.use(checkDidRoute.getRoutingPath(), ipRateLimit(RATE_LIMIT.DID_CHECK));
