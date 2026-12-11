@@ -48,6 +48,30 @@ describe.skipIf(!dbEnabled)("DID routes", () => {
 			expect(res.status).toBe(400);
 		});
 
+		test("accepts a percent-encoded DID and stores hex digits upper-cased", async () => {
+			const entity = await seedEntity(ECO_A);
+			const res = await api().request(
+				`/api/dids?ecosystemId=${ECO_A}`,
+				json({ did: "did:web:localhost%3a8443", entityId: entity.id }),
+			);
+			expect(res.status).toBe(201);
+			expect(await res.json()).toMatchObject({ did: "did:web:localhost%3A8443" });
+
+			const dup = await api().request(
+				`/api/dids?ecosystemId=${ECO_A}`,
+				json({ did: "did:web:localhost%3A8443", entityId: entity.id }),
+			);
+			expect(dup.status).toBe(409);
+		});
+
+		test("400 for a '%' that is not a percent-encoded octet", async () => {
+			const entity = await seedEntity(ECO_A);
+			for (const did of ["did:web:localhost%", "did:web:localhost%3", "did:web:localhost%zz8443"]) {
+				const res = await api().request(`/api/dids?ecosystemId=${ECO_A}`, json({ did, entityId: entity.id }));
+				expect(res.status).toBe(400);
+			}
+		});
+
 		test("403 for a member who is not an ecosystem lead", async () => {
 			const entity = await seedEntity(ECO_A);
 			const res = await api(memberOnly).request(
@@ -141,6 +165,71 @@ describe.skipIf(!dbEnabled)("DID routes", () => {
 
 		test("400 for a malformed DID", async () => {
 			expect((await api(undefined).request("/api/dids/check?did=nope")).status).toBe(400);
+		});
+
+		test("percent-encoded DID round trip: add, then check with the '%' sent as %25", async () => {
+			const e = await seedEntity(ECO_A);
+			const add = await api().request(
+				`/api/dids?ecosystemId=${ECO_A}`,
+				json({ did: "did:web:host%3A8443", entityId: e.id }),
+			);
+			expect(add.status).toBe(201);
+			const check = async (qs: string) => {
+				const res = await api(undefined).request(`/api/dids/check?${qs}`);
+				expect(res.status).toBe(200);
+				return (await res.json()) as { exists: boolean };
+			};
+			// The query value decodes to did:web:host%3A8443, the stored DID
+			expect(await check("did=did:web:host%253A8443")).toEqual({ exists: true });
+			expect(await check(`did=${encodeURIComponent("did:web:host%3A8443")}`)).toEqual({ exists: true });
+			// Hex case does not matter
+			expect(await check("did=did:web:host%253a8443")).toEqual({ exists: true });
+			// An unescaped %3A decodes to ':' — a different DID (host "host", path "8443")
+			expect(await check("did=did:web:host%3A8443")).toEqual({ exists: false });
+		});
+	});
+
+	describe("GET /trust-list (public)", () => {
+		const list = async (qs = "") => {
+			const res = await api(undefined).request(`/api/dids/trust-list${qs}`);
+			expect(res.status).toBe(200);
+			return (await res.json()) as string[];
+		};
+
+		test("returns only active DIDs of active entities", async () => {
+			const active = await seedEntity(ECO_A);
+			const inactiveEntity = await seedEntity(ECO_A, { status: "inactive" });
+			const suspendedEntity = await seedEntity(ECO_A, { status: "suspended" });
+			await seedDid(active.id, "did:web:trusted.example");
+			await seedDid(active.id, "did:web:revoked.example", { status: "inactive" });
+			await seedDid(inactiveEntity.id, "did:web:inactive-entity.example");
+			await seedDid(suspendedEntity.id, "did:web:suspended-entity.example");
+			expect(await list()).toEqual(["did:web:trusted.example"]);
+		});
+
+		test("follows status changes made through the API", async () => {
+			const e = await seedEntity(ECO_A);
+			const did = await seedDid(e.id, "did:web:localhost%3A8443");
+			expect(await list()).toEqual(["did:web:localhost%3A8443"]);
+			const res = await api().request(`/api/dids/${did.id}?ecosystemId=${ECO_A}`, json({ status: "inactive" }, "PUT"));
+			expect(res.status).toBe(200);
+			expect(await list()).toEqual([]);
+		});
+
+		test("filters by ecosystemId when given", async () => {
+			const a = await seedEntity(ECO_A);
+			const b = await seedEntity(ECO_B);
+			await seedDid(a.id, "did:web:a.example");
+			await seedDid(b.id, "did:web:b.example");
+			expect(await list(`?ecosystemId=${ECO_B}`)).toEqual(["did:web:b.example"]);
+			expect((await list()).sort()).toEqual(["did:web:a.example", "did:web:b.example"]);
+			expect(await list("?ecosystemId=00000000-0000-4000-8000-000000000000")).toEqual([]);
+		});
+
+		test("is not shadowed by GET /{id}", async () => {
+			const res = await api(undefined).request("/api/dids/trust-list");
+			expect(res.status).toBe(200);
+			expect(await res.json()).toEqual([]);
 		});
 	});
 
