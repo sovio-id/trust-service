@@ -1,6 +1,7 @@
 {
   "name": "@trust-service/db",
   "license": "Apache-2.0",
+  "author": "AYANWORKS Technology Solutions Private Limited",
   "type": "module",
   "exports": {
     ".": {

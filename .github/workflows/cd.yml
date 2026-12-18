@@ -1,3 +1,6 @@
+# Copyright 2026 AYANWORKS Technology Solutions Private Limited
+# SPDX-License-Identifier: Apache-2.0
+
 name: CD
 
 # CI -> build & push image to GHCR. Deployment to ECS is done by Jenkins (see /Jenkinsfile),
@@ -50,6 +53,7 @@ jobs:
           images: ${{ env.IMAGE }}
           labels: |
             org.opencontainers.image.licenses=Apache-2.0
+            org.opencontainers.image.vendor=AYANWORKS Technology Solutions Private Limited
           tags: |
             type=ref,event=branch
             type=semver,pattern={{version}}

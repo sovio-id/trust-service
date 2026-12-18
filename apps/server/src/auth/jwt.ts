@@ -1,3 +1,6 @@
+// Copyright 2026 AYANWORKS Technology Solutions Private Limited
+// SPDX-License-Identifier: Apache-2.0
+
 import { createMiddleware } from "hono/factory";
 import * as jose from "jose";
 import type { AuthUser, JwtPayload, CredeblRole } from "./types";

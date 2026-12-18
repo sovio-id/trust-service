@@ -1,3 +1,6 @@
+// Copyright 2026 AYANWORKS Technology Solutions Private Limited
+// SPDX-License-Identifier: Apache-2.0
+
 // Deploys the trust-service image (built and pushed to GHCR by GitHub Actions) to ECS.
 //   develop -> staging, main -> production (manual approval)
 // The server runs DB migrations on startup, so there is no separate migration step.

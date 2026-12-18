@@ -1,6 +1,7 @@
 {
 	"name": "@trust-service/config",
 	"license": "Apache-2.0",
+	"author": "AYANWORKS Technology Solutions Private Limited",
 	"version": "0.0.0",
 	"private": true
 }

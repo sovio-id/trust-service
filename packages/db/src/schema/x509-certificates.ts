@@ -1,3 +1,6 @@
+// Copyright 2026 AYANWORKS Technology Solutions Private Limited
+// SPDX-License-Identifier: Apache-2.0
+
 import { text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { trustedEntities, trustServiceSchema } from "./trusted-entities";
 

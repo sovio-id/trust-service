@@ -47,7 +47,19 @@ To add it to commits you already made: `git rebase --signoff main`, then push ag
 
 ## Licence
 
-By contributing you agree that your contribution is licensed under the [Apache License 2.0](LICENSE), the same as the project.
+The project follows the licensing rules of the CREDEBL project, to which it is intended to be contributed:
+
+- **Code** is licensed under the [Apache License 2.0](LICENSE). By contributing code you agree that it is licensed under it.
+- **Documentation** (the Markdown files) is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- You keep the copyright in your contribution; no copyright assignment is needed. The DCO sign-off is how you confirm you may license it under these terms.
+- Every source file (TypeScript, non-generated SQL, Dockerfile, Jenkinsfile, GitHub workflows) starts with a copyright line and an SPDX identifier, in the file's comment syntax. Use your own or your employer's name for a new file:
+
+  ```ts
+  // Copyright 2026 <copyright holder>
+  // SPDX-License-Identifier: Apache-2.0
+  ```
+
+  `bun test` fails if a source file has no SPDX identifier. Generated migrations in `packages/db/migrations` are left as generated.
 
 ## Conduct and security
 

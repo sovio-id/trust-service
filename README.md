@@ -1,6 +1,8 @@
 # Trust Service
 
-A service that keeps the list of trusted entities, DIDs and X.509 certificates for an ecosystem in the OID4VC world, and serves it to agents. A wallet or verifier agent fetches the trust list from it to decide whether it trusts the certificate that signed a credential or a request.
+A service that keeps the list of trusted entities, DIDs and X.509 certificates for an ecosystem in the OID4VC world, and serves it to agents. A wallet or verifier agent fetches the trust list from it to decide whether it trusts the certificate or DID that signed a credential or a request.
+
+The trust service is built and maintained by [AYANWORKS](https://www.ayanworks.com) as a companion to the [CREDEBL](https://github.com/credebl) platform, and is intended to be contributed to the CREDEBL project, an open source project hosted by [LF Decentralized Trust](https://www.lfdecentralizedtrust.org). Until then it is developed here under the same terms as CREDEBL: Apache License 2.0 and DCO sign-off.
 
 [Quick start](#quick-start) | [Configuration](#configuration) | [How it works](#how-it-works) | [API](#api) | [Development](#development) | [Contributing](#contributing) | [License](#license)
 
@@ -87,8 +89,12 @@ GitHub Actions runs lint, tests, type checks, a migration check (twice, to prove
 
 ## Contributing
 
-Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first (commits are signed off under the Developer Certificate of Origin) and the [Code of Conduct](CODE_OF_CONDUCT.md). Report security problems as described in [SECURITY.md](SECURITY.md), not in a public issue.
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first (commits are signed off under the Developer Certificate of Origin, and new source files carry an SPDX licence header) and the [Code of Conduct](CODE_OF_CONDUCT.md). Report security problems as described in [SECURITY.md](SECURITY.md), not in a public issue.
 
 ## License
 
-Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Copyright 2026 AYANWORKS Technology Solutions Private Limited.
+
+The source code is licensed under the [Apache License, Version 2.0](LICENSE); see also [NOTICE](NOTICE). Source files carry an `SPDX-License-Identifier: Apache-2.0` header. Documentation is licensed under the [Creative Commons Attribution 4.0 International License](https://creativecommons.org/licenses/by/4.0/) (CC BY 4.0), as in the CREDEBL project.
+
+Contributors keep the copyright in their contributions and license them under these terms through the DCO sign-off; no copyright assignment is required.

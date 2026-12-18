@@ -1,3 +1,6 @@
+// Copyright 2026 AYANWORKS Technology Solutions Private Limited
+// SPDX-License-Identifier: Apache-2.0
+
 // Throwaway self-signed certificates (base64 DER, no private keys kept) for handler tests.
 // valid*: expire in 2126. expired: notAfter 2020-01-02.
 export const VALID_CERT_1 =
