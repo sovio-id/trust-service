@@ -1,3 +1,6 @@
+// Copyright 2026 AYANWORKS Technology Solutions Private Limited
+// SPDX-License-Identifier: Apache-2.0
+
 // MUST be imported before any module that imports @trust-service/db: that package opens its
 // connection from DATABASE_URL at import time. We point it at TEST_DATABASE_URL (never at a
 // developer's real DATABASE_URL, which bun may load from .env) or at a dead address.

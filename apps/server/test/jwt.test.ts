@@ -1,3 +1,6 @@
+// Copyright 2026 AYANWORKS Technology Solutions Private Limited
+// SPDX-License-Identifier: Apache-2.0
+
 import { expect, test } from "bun:test";
 import { Hono } from "hono";
 import { jwtAuth } from "../src/auth/jwt";

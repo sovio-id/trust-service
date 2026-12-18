@@ -1,3 +1,6 @@
+// Copyright 2026 AYANWORKS Technology Solutions Private Limited
+// SPDX-License-Identifier: Apache-2.0
+
 export const RATE_LIMIT = {
 	DID_CHECK: {
 		max: 30,

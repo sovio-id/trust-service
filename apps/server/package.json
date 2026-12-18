@@ -1,6 +1,7 @@
 {
   "name": "server",
   "license": "Apache-2.0",
+  "author": "AYANWORKS Technology Solutions Private Limited",
   "main": "src/index.ts",
   "type": "module",
   "scripts": {

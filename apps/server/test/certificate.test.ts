@@ -1,3 +1,6 @@
+// Copyright 2026 AYANWORKS Technology Solutions Private Limited
+// SPDX-License-Identifier: Apache-2.0
+
 import { describe, expect, test } from "bun:test";
 import { normaliseCertificate, parseCertificate } from "../src/routes/x509-certificates/certificate";
 

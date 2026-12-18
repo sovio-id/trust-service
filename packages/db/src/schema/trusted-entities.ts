@@ -1,3 +1,6 @@
+// Copyright 2026 AYANWORKS Technology Solutions Private Limited
+// SPDX-License-Identifier: Apache-2.0
+
 import { pgSchema, text, timestamp, boolean, jsonb, uuid } from "drizzle-orm/pg-core";
 
 export const trustServiceSchema = pgSchema("trust_service");

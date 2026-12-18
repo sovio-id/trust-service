@@ -1,3 +1,6 @@
+// Copyright 2026 AYANWORKS Technology Solutions Private Limited
+// SPDX-License-Identifier: Apache-2.0
+
 import db, { schema, sqlClient } from "@trust-service/db";
 import { eq, and, asc, count, gt, inArray, ne, sql } from "drizzle-orm";
 import type { AuthUser } from "../../auth/types";

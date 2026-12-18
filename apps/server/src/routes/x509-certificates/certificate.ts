@@ -1,3 +1,6 @@
+// Copyright 2026 AYANWORKS Technology Solutions Private Limited
+// SPDX-License-Identifier: Apache-2.0
+
 import { X509Certificate } from "node:crypto";
 
 /** Strip all whitespace so the same certificate always has the same stored form. */

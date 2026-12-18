@@ -1,3 +1,6 @@
+# Copyright 2026 AYANWORKS Technology Solutions Private Limited
+# SPDX-License-Identifier: Apache-2.0
+
 name: CI
 
 # Pushes to main/develop get CI through cd.yml (which calls this workflow), so there is

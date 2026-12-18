@@ -1,3 +1,6 @@
+// Copyright 2026 AYANWORKS Technology Solutions Private Limited
+// SPDX-License-Identifier: Apache-2.0
+
 import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { appFor, ECO_A, ECO_B, json, makeUser } from "./helpers/app";
 import {
